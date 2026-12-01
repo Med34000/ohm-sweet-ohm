@@ -5,7 +5,6 @@
 // simulation et la scène 3D restent dans main.js ; les calculs dans js/mission.js.
 import { t, fixed, formatNumber } from './i18n/index.js';
 import { PROFILE_BOX, profilePaths, profilePoint, profileSections, missionHint, missionReadout, pedalToKmh, formatDuration, starString } from './mission.js';
-import { routeAt } from './simulation/route.js';
 
 const $ = id => document.getElementById(id);
 const SVG = 'http://www.w3.org/2000/svg';
@@ -147,5 +146,5 @@ export function createMissionUI(route) {
     if (best) node.textContent = t('challenge.col.best', { stars: starString(best.stars), share: best.sharePercent });
   }
   function reset() { lastHint = ''; lastSection = ''; $('mission-hint').textContent = ''; setPedal(0); }
-  return { show, update, setPedal, showResult, insets, shareText, showBest, reset, get phase() { return phase; }, placeAt: distance => routeAt(route, distance).section.id };
+  return { show, update, setPedal, showResult, insets, shareText, showBest, reset, get phase() { return phase; } };
 }
