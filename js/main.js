@@ -1,15 +1,30 @@
 // 2026-09-30 ≈19:15 (Europe/Zurich) — Codex — OpenAI.
 // Découverte progressive, chargeur ouvert et vue Courant accessible en recharge.
+// 2026-12-01 ≈23:20 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2.
+// Mission « Le col de l’Ohm », bilan d’énergie en direct, clavier, son, langues et liens directs.
 import { TECHNICAL_PARTS, LESSONS } from './data/technical-lessons.js?v=20260930-6';
 import { createVehicleState, advanceVehicle, getEnergyTransfer, CONFIG } from './simulation/vehicle.js?v=20260930-5';
 import { createDirector, STORY_STEPS } from './story.js?v=20260930-4';
+import { createRoute, createTripState, advanceTrip, routeAt, summarizeLedger } from './simulation/route.js';
+import { missionResult, betterResult, stepPedal, formatDuration } from './mission.js';
+import { createMissionUI } from './mission-ui.js';
+import { t, lang, fixed, formatNumber, applyDocument, setLanguage } from './i18n/index.js';
+import { createSound } from './audio/sound.js';
 
 const $ = id => document.getElementById(id);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches || new URLSearchParams(location.search).get('motion') === 'reduce';
-const state = { mode: 'charge', connected: false, throttle: 0, regen: 0.65, running: !reducedMotion, xray: false, explosion: 0, labels: false, piece: null, part: null, inside: false, screen: 'lab', discovered: new Set(), quizIndex: 0, quizScore: 0, answered: false, lesson: 0, opening: 1, demo: true, current: false, currentAuto: false, story: false };
+const state = { mode: 'charge', connected: false, throttle: 0, regen: 0.65, running: !reducedMotion, xray: false, explosion: 0, labels: false, piece: null, part: null, inside: false, screen: 'lab', discovered: new Set(), quizIndex: 0, quizScore: 0, answered: false, lesson: 0, opening: 1, demo: true, current: false, currentAuto: false, story: false, mission: false, missionPhase: null };
 let vehicle = createVehicleState(), stage = null, time = 0, angle = 0, previous = null, lastUI = 0, demoAngle = 0;
 let renderedRoute = null;
 let storyMotorFocus = null;
+applyDocument();
+const sound = createSound();
+const route = createRoute();
+const missionUI = createMissionUI(route);
+let missionOutcome = null, summitAnnounced = false;
+const BEST_KEY = 'oso-col-best';
+function readBest() { try { return JSON.parse(localStorage.getItem(BEST_KEY)); } catch { return null; } }
+function writeBest(best) { try { localStorage.setItem(BEST_KEY, JSON.stringify(best)); } catch { /* stockage indisponible : sans conséquence */ } }
 const modeCopy = {
   charge: { kicker: '01 / STOCKER L’ÉNERGIE', title: 'Un câble.<br><em>Tout commence.</em>', copy: 'Branche la voiture. L’électricité arrive par la prise et la batterie garde cette énergie pour plus tard. Les roues restent à l’arrêt.', action: 'Découvrir la batterie', part: 'battery', route: ['Prise · AC', 'Chargeur', 'Batterie · DC'] },
   drive: { kicker: '02 / CRÉER LE MOUVEMENT', title: 'De l’énergie.<br><em>Au mouvement.</em>', copy: 'Appuie sur l’accélérateur. La batterie alimente le moteur, qui transforme l’électricité en rotation. Les engrenages entraînent les roues.', action: 'Entrer dans le moteur', part: 'motor', route: ['Batterie', 'Onduleur', 'Moteur', 'Roues'] },
@@ -86,7 +101,7 @@ function setExplosion(amount) {
 function closePart(restoreFocus = false) {
   state.part = null; state.inside = false; state.piece = null;
   $('detail-sheet').hidden = true; $('study-panel').hidden = true; $('internal-labels').hidden = true; $('app').classList.remove('has-detail', 'has-study', 'motor-lab');
-  stage?.setBackdrop(state.story);
+  stage?.setBackdrop(state.story || state.mission);
   stage?.setView({ component: null, opened: false, xray: state.xray });
   syncButtons();
   if (restoreFocus) $('story-action').focus({ preventScroll: true });
@@ -132,7 +147,16 @@ function setScreen(screen) {
   closeViewMenu();
   state.screen = screen; closePart(); setStory(); syncButtons();
   if (screen === 'parts') { state.labels = true; setExplosion(.45); }
-  if (screen === 'challenge') { state.quizIndex = 0; state.quizScore = 0; state.answered = false; renderQuestion(); }
+  if (screen === 'challenge') showChallengeMenu();
+}
+function showChallengeMenu() {
+  $('challenge-menu').hidden = false; $('challenge-quiz').hidden = true;
+  missionUI.showBest(readBest());
+}
+function startQuiz() {
+  $('challenge-menu').hidden = true; $('challenge-quiz').hidden = false;
+  state.quizIndex = 0; state.quizScore = 0; state.answered = false; renderQuestion();
+  $('challenge-back').focus({ preventScroll: true });
 }
 function setCurrent(on, automatic = false) {
   state.current = on; state.currentAuto = true;
@@ -215,6 +239,97 @@ function endStory() {
   setScreen('lab'); setMode('charge'); setStory(true); stage?.reset(); syncButtons();
   $('story-action').focus({ preventScroll: true });
 }
+// ---- Mission « Le col de l’Ohm » : présentation, conduite, résultat (calculs dans js/mission.js) ----
+function frameMission() { stage?.setRoad({ mission: true, insets: missionUI.insets() }); }
+function openMission() {
+  if (!stage || state.mission) return;
+  if (state.story) endStory();
+  closeViewMenu(); closePart();
+  state.mission = true; state.missionPhase = 'brief'; state.running = true; state.screen = 'lab'; state.labels = false; state.xray = false;
+  state.connected = false; state.throttle = 0; missionOutcome = null; summitAnnounced = false;
+  $('app').classList.add('mission-mode'); $('mission-overlay').hidden = false;
+  $('mission-pause').textContent = 'Ⅱ'; $('mission-pause').setAttribute('aria-pressed', 'false'); $('mission-pause').setAttribute('aria-label', t('mission.pause.aria'));
+  setMode('drive'); setExplosion(0); setCurrent(true, true);
+  vehicle = createTripState(route);
+  missionUI.reset(); missionUI.show('brief'); missionUI.update(vehicle, { running: true, pedal: 0 });
+  stage.setBackdrop(true); stage.setCamera('road'); stage.setRoad({ mission: true, grade: 0, insets: missionUI.insets() });
+  syncButtons();
+  $('mission-start').focus({ preventScroll: true });
+  announce(`${t('mission.title')} ${t('mission.copy')}`);
+}
+function beginMission() {
+  if (!state.mission) return;
+  state.missionPhase = 'drive'; state.running = true; state.throttle = 0; missionOutcome = null; summitAnnounced = false;
+  vehicle = createTripState(route);
+  missionUI.reset(); missionUI.show('drive'); missionUI.update(vehicle, { running: true, pedal: 0 });
+  $('mission-pause').textContent = 'Ⅱ'; $('mission-pause').setAttribute('aria-pressed', 'false');
+  stage?.setCamera('road'); frameMission(); syncButtons();
+  sound.cue('contactor');
+  $('mission-pedal').focus({ preventScroll: true });
+  announce(t('mission.announce.start'));
+}
+function finishMission() {
+  state.missionPhase = 'result';
+  missionOutcome = missionResult(vehicle, route);
+  const best = betterResult(missionOutcome, readBest()); writeBest(best); missionUI.showBest(best);
+  missionUI.update(vehicle, { running: true, pedal: 0 }); missionUI.showResult(missionOutcome);
+  state.throttle = 0; stage?.setRoad({ grade: 0 });
+  sound.cue('success');
+  announce(t('mission.announce.result', { time: formatDuration(missionOutcome.seconds), share: missionOutcome.sharePercent, stars: missionOutcome.stars }));
+}
+function endMission(focus = true) {
+  if (!state.mission) return;
+  state.mission = false; state.missionPhase = null; state.running = !reducedMotion;
+  $('app').classList.remove('mission-mode'); delete $('app').dataset.mission; $('mission-overlay').hidden = true;
+  stage?.setRoad({ mission: false, grade: 0, insets: null }); stage?.setBackdrop(false);
+  state.throttle = 0; $('pedal').value = 0; $('pedal-value').value = '0 %';
+  vehicle = createVehicleState(); state.connected = false;
+  setCurrent(false); state.currentAuto = false;
+  setExplosion(0); state.labels = false;
+  setScreen('lab'); setMode('charge'); setStory(true); stage?.reset(); syncButtons();
+  if (focus) $('story-action').focus({ preventScroll: true });
+}
+function setMissionPedal(pedal) {
+  state.throttle = Math.max(0, Math.min(1, pedal)); missionUI.setPedal(state.throttle);
+}
+function toggleMissionPause() {
+  if (state.missionPhase !== 'drive') return;
+  state.running = !state.running;
+  $('mission-pause').textContent = state.running ? 'Ⅱ' : '▶'; $('mission-pause').setAttribute('aria-pressed', String(!state.running));
+  $('mission-pause').setAttribute('aria-label', t(state.running ? 'mission.pause.aria' : 'mission.resume.aria'));
+  syncButtons();
+}
+async function shareMission() {
+  if (!missionOutcome) return;
+  const url = new URL(location.href); url.search = ''; url.hash = ''; url.searchParams.set('mission', 'col'); if (lang !== 'fr') url.searchParams.set('lang', lang);
+  const payload = { title: t('mission.share.title'), text: missionUI.shareText(missionOutcome), url: url.href };
+  const label = $('mission-share').querySelector('[data-i18n]');
+  try {
+    if (navigator.share) { await navigator.share(payload); return; }
+    await navigator.clipboard.writeText(`${payload.text} ${payload.url}`);
+    label.textContent = t('mission.share.copied'); announce(t('mission.share.copied'));
+  } catch (error) {
+    if (error?.name === 'AbortError') return; // partage annulé par le visiteur
+    label.textContent = t('mission.share.failed'); announce(t('mission.share.failed'));
+  }
+  setTimeout(() => { label.textContent = t('mission.share'); }, 2600);
+}
+$('mission-entry').addEventListener('click', openMission);
+$('story-mission').addEventListener('click', () => { endStory(); openMission(); });
+$('challenge-col').addEventListener('click', openMission);
+$('challenge-quiz-open').addEventListener('click', startQuiz);
+$('challenge-back').addEventListener('click', () => { showChallengeMenu(); $('challenge-quiz-open').focus({ preventScroll: true }); });
+$('mission-start').addEventListener('click', beginMission);
+$('mission-cancel').addEventListener('click', () => endMission());
+$('mission-quit').addEventListener('click', () => endMission());
+$('mission-explore').addEventListener('click', () => endMission());
+$('mission-replay').addEventListener('click', beginMission);
+$('mission-share').addEventListener('click', shareMission);
+$('mission-pause').addEventListener('click', toggleMissionPause);
+$('mission-pedal').addEventListener('input', event => setMissionPedal(Number(event.target.value) / 100));
+$('mission-slower').addEventListener('click', () => { setMissionPedal(stepPedal(state.throttle, -10)); sound.cue('step'); });
+$('mission-faster').addEventListener('click', () => { setMissionPedal(stepPedal(state.throttle, 10)); sound.cue('step'); });
+addEventListener('resize', () => { if (state.mission) frameMission(); });
 $('story-progress').addEventListener('click', event => {
   const button = event.target.closest('button'); if (!button) return;
   director.jump([...$('story-progress').children].indexOf(button));
@@ -237,6 +352,19 @@ $('story-play').addEventListener('click', startStory);
 $('story-skip').addEventListener('click', endStory);
 $('story-explore').addEventListener('click', endStory);
 $('story-replay').addEventListener('click', startStory);
+// Bilan d’énergie du laboratoire : ce que le visiteur a dépensé, et ce que ses ralentissements ont rendu.
+let ledgerShown = '';
+function formatEnergy(kwh) { return kwh < 0.9995 ? `${formatNumber(Math.round(kwh * 1000))} ${t('unit.wh')}` : `${fixed(kwh, 2)} ${t('unit.kwh')}`; }
+function renderLedger() {
+  const summary = summarizeLedger(vehicle), visible = !state.mission && !state.story && state.mode !== 'charge' && summary.consumedKWh > 0.0005;
+  $('energy-ledger').hidden = !visible; $('app').classList.toggle('has-ledger', visible);
+  if (!visible) return;
+  const share = Math.round(summary.returnedShare * 100), text = `${formatEnergy(summary.consumedKWh)}|${formatEnergy(summary.recoveredKWh)}|${share}`;
+  if (text === ledgerShown) return; ledgerShown = text;
+  $('ledger-consumed').textContent = formatEnergy(summary.consumedKWh); $('ledger-recovered').textContent = formatEnergy(summary.recoveredKWh);
+  $('ledger-share').textContent = t('ledger.share', { share }); $('ledger-share').hidden = summary.recoveredKWh <= 0;
+  $('energy-ledger').setAttribute('aria-label', t('ledger.aria', { consumed: fixed(summary.consumedKWh, 2), recovered: fixed(summary.recoveredKWh, 2), share }));
+}
 function formatKW(value) { return value > 0 && value < .05 ? '< 0,1 kW' : `${Math.max(0, value).toLocaleString('fr-CH', { maximumFractionDigits: value < 20 ? 1 : 0 })} kW`; }
 function markDiscovered(mode) {
   if (state.discovered.has(mode)) return;
@@ -268,7 +396,7 @@ document.querySelectorAll('.scenario').forEach(button => button.addEventListener
 }));
 document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => setScreen(button.dataset.screen)));
 document.querySelectorAll('.hotspot').forEach(button => button.addEventListener('click', () => selectPart(button.dataset.part)));
-$('home').addEventListener('click', event => { event.preventDefault(); if (state.story) { endStory(); return; } setScreen('lab'); setMode('charge'); setStory(true); });
+$('home').addEventListener('click', event => { event.preventDefault(); if (state.mission) { endMission(); return; } if (state.story) { endStory(); return; } setScreen('lab'); setMode('charge'); setStory(true); });
 $('story-action').addEventListener('click', () => {
   if (state.explosion < .05 && !state.connected) {
     setExplosion(.45); setCurrent(true); setStory();
@@ -280,6 +408,7 @@ $('plug-toggle').addEventListener('click', () => {
   state.explosion = state.explosion > .55 ? state.explosion : 0;
   stage?.setExplosion(state.explosion); stage?.setView({ xray: state.xray, frame: false });
   if (state.connected) setCurrent(true, true);
+  sound.cue('contactor');
   setStory(); syncButtons();
   announce(state.connected ? state.running ? 'Voiture branchée. L’énergie va de la borne à la batterie.' : 'Voiture branchée. Reprends l’animation pour suivre la recharge.' : 'Voiture débranchée. La recharge s’arrête.');
 });
@@ -303,7 +432,7 @@ function renderStudy() {
   $('study-panel').hidden = !(state.inside && lessons);
   $('app').classList.toggle('has-study', Boolean(state.inside && lessons)); $('app').dataset.study = state.inside && lessons ? state.part : '';
   $('app').classList.toggle('motor-lab', state.inside && state.part === 'motor');
-  stage?.setBackdrop(state.story || Boolean(state.inside && lessons));
+  stage?.setBackdrop(state.story || state.mission || Boolean(state.inside && lessons));
   if (state.part === 'motor') $('detail-title').textContent = state.inside ? 'Le moteur' : PARTS.motor.name;
   const expanded = !$('technical-copy').hidden;
   $('technical-toggle').textContent = state.inside ? expanded ? 'Détails −' : 'Détails +' : expanded ? 'Revenir à l’essentiel −' : 'Aller plus loin +';
@@ -362,11 +491,62 @@ document.querySelectorAll('[data-camera]').forEach(button => button.addEventList
 }));
 $('technical-toggle').addEventListener('click', () => { const expanded = $('technical-copy').hidden; $('technical-copy').hidden = !expanded; $('technical-toggle').setAttribute('aria-expanded', String(expanded)); renderStudy(); });
 $('challenge-next').addEventListener('click', () => { if (state.quizIndex >= QUESTIONS.length) { setScreen('lab'); return; } state.quizIndex++; renderQuestion(); });
+// ---- Son, langue, raccourcis ----
+function syncSound() {
+  const on = sound.enabled;
+  $('sound-toggle').setAttribute('aria-pressed', String(on)); $('sound-toggle').setAttribute('aria-label', t(on ? 'sound.on' : 'sound.off'));
+  $('sound-toggle').hidden = !sound.supported;
+  $('sound-toggle-menu').setAttribute('aria-pressed', String(on)); $('sound-toggle-menu').hidden = !sound.supported;
+}
+function toggleSound() { sound.setEnabled(!sound.enabled); syncSound(); announce(t(sound.enabled ? 'sound.announce.on' : 'sound.announce.off')); }
+$('sound-toggle').addEventListener('click', toggleSound);
+$('sound-toggle-menu').addEventListener('click', toggleSound);
+['lang-switch', 'lang-switch-menu'].forEach(id => $(id).addEventListener('click', () => setLanguage(lang === 'fr' ? 'en' : 'fr')));
+$('keys-open').addEventListener('click', () => $('keys-dialog').showModal());
+$('keys-close').addEventListener('click', () => $('keys-dialog').close());
+$('keys-dialog').addEventListener('click', event => { if (event.target === $('keys-dialog')) $('keys-dialog').close(); });
+syncSound();
+function nudgeLabPedal(delta) {
+  const next = Math.max(0, Math.min(100, Math.round(state.throttle * 100) + delta));
+  state.throttle = next / 100; $('pedal').value = next; $('pedal-value').value = `${next} %`;
+}
+document.addEventListener('keydown', event => {
+  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+  if ($('about-dialog').open || $('keys-dialog').open) return;
+  const target = event.target, tag = target?.tagName;
+  const typing = tag === 'TEXTAREA' || tag === 'SELECT' || (tag === 'INPUT' && target.type !== 'range');
+  if (typing) return;
+  const onControl = ['BUTTON', 'A', 'SUMMARY', 'INPUT'].includes(tag), onCanvas = tag === 'CANVAS';
+  const up = event.key === 'ArrowUp' || event.code === 'KeyW', down = event.key === 'ArrowDown' || event.code === 'KeyS';
+  if (state.mission) {
+    if (state.missionPhase !== 'drive') return;
+    if (up || down) { event.preventDefault(); setMissionPedal(stepPedal(state.throttle, up ? 10 : -10)); return; }
+    if (event.key === '0') { setMissionPedal(0); return; }
+    if (event.key === ' ' && !(onControl && tag !== 'INPUT')) { event.preventDefault(); toggleMissionPause(); }
+    if (event.key.toLowerCase() === 'm') toggleSound();
+    return;
+  }
+  const key = event.key.toLowerCase();
+  if (key === '?') { $('keys-dialog').showModal(); return; }
+  if (key === 'm') { toggleSound(); return; }
+  if (state.story) { if (event.key === ' ' && !onControl) { event.preventDefault(); $('story-pause').click(); } return; }
+  if (['1', '2', '3'].includes(key)) { document.querySelector(`button.scenario[data-mode="${['charge', 'drive', 'regen'][Number(key) - 1]}"]`).click(); return; }
+  if (key === 'c') { setCurrent(!state.current); return; }
+  if (key === 'h') { startStory(); return; }
+  if (key === 'g') { openMission(); return; }
+  if (event.key === ' ' && !onControl) { event.preventDefault(); $('pause-toggle').click(); return; }
+  if (state.mode === 'drive' && !state.part) {
+    // Sur la scène 3D, les flèches déplacent déjà la caméra ; sur un curseur, elles le règlent déjà.
+    const arrows = event.key === 'ArrowUp' || event.key === 'ArrowDown';
+    if ((up || down) && !(arrows && (onCanvas || tag === 'INPUT'))) { event.preventDefault(); nudgeLabPedal(up ? 5 : -5); return; }
+    if (key === '0') nudgeLabPedal(-100);
+  }
+});
 ['about-open', 'sources-open'].forEach(id => $(id).addEventListener('click', () => $('about-dialog').showModal()));
 $('about-close').addEventListener('click', () => $('about-dialog').close());
 $('about-dialog').addEventListener('click', event => { if (event.target !== $('about-dialog')) return; const box = event.target.getBoundingClientRect(); if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) event.target.close(); });
 document.addEventListener('click', event => { if ($('view-menu')?.open && !$('view-menu').contains(event.target)) closeViewMenu(); });
-document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('about-dialog').open) { if ($('view-menu')?.open) { closeViewMenu(); $('view-menu').querySelector('summary').focus(); } else if (state.story) endStory(); else if (state.part) closePart(true); else if (state.screen === 'challenge') setScreen('lab'); } });
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('about-dialog').open && !$('keys-dialog').open) { if ($('view-menu')?.open) { closeViewMenu(); $('view-menu').querySelector('summary').focus(); } else if (state.mission) endMission(); else if (state.story) endStory(); else if (state.part) closePart(true); else if (state.screen === 'challenge') setScreen('lab'); } });
 function refreshLive() {
   const flow = getEnergyTransfer(vehicle, state);
   const mobileStudy = innerWidth < 760 && state.inside && Boolean(LESSONS[state.part]);
@@ -376,6 +556,8 @@ function refreshLive() {
     if ($('scene').style.top !== value) $('scene').style.top = value;
   } else if ($('scene').style.top) $('scene').style.removeProperty('top');
   if (state.story) updateStoryHud();
+  if (state.mission) missionUI.update(vehicle, { running: state.running, pedal: state.throttle });
+  renderLedger();
   $('battery-value').textContent = `${(vehicle.soc * 100).toLocaleString('fr-CH', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
   $('battery-fill').style.height = `${vehicle.soc * 82}%`;
   $('speed-value').textContent = Math.round(vehicle.speed * 3.6);
@@ -453,11 +635,22 @@ function animate(now) {
     const focus = localTime < 3 ? 'field' : localTime < 5 ? 'rotor' : 'shaft';
     if (focus !== storyMotorFocus) { storyMotorFocus = focus; stage?.setStudy({ focus, progress: 1 }); }
   }
-  vehicle = advanceVehicle(vehicle, dt, { ...state, running });
+  if (state.mission) {
+    if (state.missionPhase === 'drive') {
+      vehicle = advanceTrip(vehicle, dt, { pedal: state.throttle, running }, route);
+      stage?.setRoad({ grade: routeAt(route, vehicle.distance).grade });
+      if (!summitAnnounced && vehicle.summitSoc !== null) { summitAnnounced = true; sound.cue('summit'); announce(t('mission.announce.summit', { soc: fixed(vehicle.soc * 100, 1) })); }
+      if (vehicle.finished) finishMission();
+    } else if (state.missionPhase === 'result' && vehicle.speed > 0) {
+      // À l’arrivée la voiture s’immobilise en douceur : geste visuel, sans effet sur le bilan.
+      const speed = Math.max(0, vehicle.speed - 5 * dt); vehicle = { ...vehicle, speed, rotating: speed > 0.01 };
+    }
+  } else vehicle = advanceVehicle(vehicle, dt, { ...state, running });
   const storyMotor = state.story && STORY_STEPS[director.index]?.focus === 'motor';
   if (running) { time += dt; if (storyMotor || (state.inside && state.part === 'motor' && state.demo)) demoAngle += dt * .85; angle += vehicle.speed / CONFIG.wheelRadius * CONFIG.reduction * dt / 30; }
   const flow = getEnergyTransfer(vehicle, state);
-  stage?.render(dt, { time, running, ...flow, rotorAngle: angle, motion: vehicle.rotating, connected: state.connected, soc: vehicle.soc, demoAngle, demoRunning: state.demo || storyMotor, speed: vehicle.speed, idleAllowed: !state.story && state.screen === 'lab' && !state.labels && !state.part && !document.hidden });
+  stage?.render(dt, { time, running, ...flow, rotorAngle: angle, motion: vehicle.rotating, connected: state.connected, soc: vehicle.soc, demoAngle, demoRunning: state.demo || storyMotor, speed: vehicle.speed, idleAllowed: !state.story && !state.mission && state.screen === 'lab' && !state.labels && !state.part && !document.hidden });
+  sound.update({ speed: vehicle.speed, powerKW: flow.powerKW, recovering: flow.recovering, charging: flow.charging, braking: Boolean(vehicle.braking), running });
   if (now - lastUI > 100) { lastUI = now; refreshLive(); }
 }
 setStory(true); syncButtons(); renderRoute(); refreshLive(); requestAnimationFrame(animate);
@@ -465,16 +658,21 @@ try {
   const { createVehicleScene } = await import('./scene.js?v=20260930-6');
   stage = await createVehicleScene($('scene'), { onSelect: selectPart, reducedMotion });
   await stage.ready;
-  if (new URLSearchParams(location.search).has('debug')) window.__elan = { stage, state, getVehicle: () => vehicle }; // outil de mesure (?debug)
+  if (new URLSearchParams(location.search).has('debug')) window.__elan = { stage, state, getVehicle: () => vehicle, setVehicle: next => { vehicle = next; }, route, sound }; // outil de mesure (?debug)
   $('piece-count').textContent = 'Le parcours de l’énergie';
   stage.setExplosion(state.explosion);
   stage.setView({ component: state.part, opened: state.inside, xray: state.xray, piece: state.piece, frame: false });
   if (state.inside) renderStudy();
   $('loader').classList.add('ready'); setTimeout(() => { $('loader').hidden = true; }, reducedMotion ? 0 : 550);
   // Première visite (par session) : l’histoire démarre seule. ?story=0 l’empêche, ?story=1 la force.
-  const storyParam = new URLSearchParams(location.search).get('story');
+  const query = new URLSearchParams(location.search), storyParam = query.get('story');
   let seen = false; try { seen = sessionStorage.getItem('elan-story-seen') === '1'; } catch { /* ignoré */ }
-  if (!reducedMotion && storyParam !== '0' && (storyParam === '1' || storyParam === 'clip' || !seen)) startStory();
+  // Liens directs : ?mission=col ouvre la mission, ?mode=drive un scénario, ?part=motor une pièce.
+  const linked = query.get('mission') === 'col' ? 'mission' : modeCopy[query.get('mode')] ? 'mode' : PARTS[aliases[query.get('part')] || query.get('part')] ? 'part' : null;
+  if (linked === 'mission') openMission();
+  else if (linked === 'mode') { setMode(query.get('mode')); if (query.get('mode') === 'charge') setCurrent(true, true); }
+  else if (linked === 'part') { setScreen('parts'); selectPart(query.get('part')); }
+  else if (!reducedMotion && storyParam !== '0' && (storyParam === '1' || storyParam === 'clip' || !seen)) startStory();
 } catch (error) {
   console.error('Chargement de la scène impossible :', error);
   $('loader').innerHTML = '<p>La 3D n’a pas pu démarrer.</p><small>Active l’accélération graphique ou essaie un autre navigateur.</small><button class="primary-small" id="retry-load">Réessayer</button>';
@@ -486,6 +684,7 @@ try {
 export function getExperienceSnapshot() {
   return {
     mode: state.mode, running: state.running, connected: state.connected, part: state.part, inside: state.inside, explosion: state.explosion,
+    mission: state.mission ? { phase: state.missionPhase, outcome: missionOutcome } : null, lang, sound: sound.enabled,
     vehicle: { ...vehicle },
     transfer: getEnergyTransfer(vehicle, state),
     camera: stage ? stage.camera.position.toArray() : null,

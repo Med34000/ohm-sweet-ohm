@@ -19,7 +19,12 @@
         <button data-screen="parts" class="nav-item" aria-pressed="false">Comprendre</button>
         <button data-screen="challenge" class="nav-item" aria-pressed="false">Le défi <span aria-hidden="true">↗</span></button>
       </nav>
-      <button class="about-btn" id="about-open" aria-label="À propos, sources et crédits">?</button>
+      <div class="header-tools">
+        <button class="about-btn lang-btn" id="lang-switch" aria-label="Switch to English" data-i18n-aria-label="lang.switch.aria"><span data-i18n="lang.switch">English</span></button>
+        <button class="about-btn sound-btn" id="sound-toggle" aria-pressed="false" aria-label="Activer le son" data-i18n-aria-label="sound.off"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="sound-body" d="M4 9.5h3.4L12 5.6v12.8l-4.6-3.9H4z"/><path class="sound-wave" d="M15.3 9.2a4 4 0 0 1 0 5.6M17.8 6.9a7.3 7.3 0 0 1 0 10.2"/><path class="sound-mute" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/></svg></button>
+        <button class="about-btn keys-btn" id="keys-open" aria-label="Raccourcis clavier" data-i18n-aria-label="keys.open"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="2.8" y="6.5" width="18.4" height="11" rx="2.2"/><path d="M6.5 10h.01M9.5 10h.01M12.5 10h.01M15.5 10h.01M18 10h.01M6.5 13h.01M17.5 13h.01M9 14.4h6"/></svg></button>
+        <button class="about-btn" id="about-open" aria-label="À propos, sources et crédits">?</button>
+      </div>
     </header>
 
     <main>
@@ -31,6 +36,7 @@
           <button class="text-action hero-action" id="story-action">Révéler l’énergie <span aria-hidden="true">↗</span></button>
           <button class="motor-secret" id="motor-secret"><span aria-hidden="true">◎</span> Le secret du moteur</button>
           <button class="text-action story-play" id="story-play"><span aria-hidden="true">▶</span> Voir l’histoire en 51 s</button>
+          <button class="mission-entry" id="mission-entry"><span class="mission-entry-icon" aria-hidden="true"><svg viewBox="0 0 24 16" focusable="false"><path d="M1 15 9 3l4 5.5L16 5l7 10z"/></svg></span><span class="mission-entry-text"><strong data-i18n="mission.entry">Le col de l’Ohm</strong><small data-i18n="mission.entry.sub">Prends le volant</small></span><span class="mission-entry-arrow" aria-hidden="true">→</span></button>
           <button class="technical-entry" id="technical-entry">Comprendre les pièces <span aria-hidden="true">→</span></button>
         </div>
         <div class="parts-list" id="parts-list" hidden aria-label="Pièces à explorer"></div>
@@ -54,9 +60,84 @@
           <p class="sv-text" id="sv-text"></p>
           <div class="story-end" id="story-end" hidden>
             <button id="story-explore" class="story-cta">Explorer librement <span aria-hidden="true">→</span></button>
+            <button id="story-mission" class="story-ghost"><span aria-hidden="true">▲</span> <span data-i18n="story.mission">Relever le défi du col</span></button>
             <button id="story-replay" class="story-ghost"><span aria-hidden="true">↺</span> Revoir l’histoire</button>
           </div>
         </div>
+      </div>
+      <div class="mission-overlay" id="mission-overlay" hidden>
+        <button id="mission-pause" class="story-pause" aria-pressed="false" aria-label="Mettre la mission en pause" data-i18n-aria-label="mission.pause.aria">Ⅱ</button>
+        <button id="mission-quit" class="story-skip" aria-label="Quitter la mission" data-i18n-aria-label="mission.quit.aria"><span data-i18n="mission.quit">Quitter</span> <span aria-hidden="true">×</span></button>
+        <div class="mission-profile" id="mission-profile" role="img" aria-label="Profil du col">
+          <div class="mission-profile-plot">
+            <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+              <defs>
+                <linearGradient id="mission-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fb4c0" stop-opacity=".34"/><stop offset="1" stop-color="#9fb4c0" stop-opacity=".04"/></linearGradient>
+                <clipPath id="mission-clip"><rect id="mission-clip-rect" x="0" y="0" width="0" height="100"/></clipPath>
+              </defs>
+              <g id="mission-zones"></g>
+              <path id="mission-area" fill="url(#mission-fill)"/>
+              <path id="mission-line" fill="none" stroke="#c6d3cb" stroke-opacity=".55" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
+              <path id="mission-done" fill="none" stroke="#b9f35c" stroke-width="2.6" vector-effect="non-scaling-stroke" clip-path="url(#mission-clip)"/>
+            </svg>
+            <div class="mission-marks" id="mission-marks" aria-hidden="true"></div>
+            <i class="mission-car" id="mission-car" aria-hidden="true"></i>
+          </div>
+          <div class="mission-profile-meta" aria-hidden="true"><span id="mission-place"></span><span id="mission-clock">0:00</span><span id="mission-distance"></span></div>
+        </div>
+        <div class="story-hud mission-hud" id="mission-hud" aria-hidden="true">
+          <div><small><span data-i18n="mission.hud.speed">VITESSE</span> <em class="mission-limit" id="mission-limit"></em></small><b><span id="mission-speed">0</span><em>km/h</em></b></div>
+          <div><small id="mission-power-label">PUISSANCE</small><b><span id="mission-power">0</span><em>kW</em></b><span class="mission-power-bar"><i id="mission-power-fill"></i></span></div>
+          <div><small data-i18n="mission.hud.battery">BATTERIE</small><b><span id="mission-soc">62,0</span><em>%</em></b></div>
+        </div>
+        <section class="mission-card" id="mission-brief" aria-labelledby="mission-brief-title" hidden>
+          <span class="sv-kicker" data-i18n="mission.kicker">MISSION · LE COL DE L’OHM</span>
+          <h2 id="mission-brief-title" data-i18n="mission.title">620 m à gravir. Puis à redescendre.</h2>
+          <p data-i18n="mission.copy">En montée, la batterie paie chaque mètre gagné. En descente, la pente entraîne le moteur : il devient générateur. Combien d’énergie va revenir ?</p>
+          <ul class="mission-goals">
+            <li data-i18n="mission.goal.arrive">Arrive au village, de l’autre côté du col.</li>
+            <li data-i18n="mission.goal.brakes">Garde les freins froids : lève le pied avant les lacets, le moteur freinera à leur place.</li>
+            <li data-i18n="mission.goal.frugal">Reste sobre : inutile de rouler à la limite, l’air coûte cher.</li>
+          </ul>
+          <p class="mission-controls-note" data-i18n="mission.controls">La pédale règle ton allure. Clavier : ↑ et ↓, Espace pour la pause.</p>
+          <div class="story-end mission-actions">
+            <button id="mission-start" class="story-cta"><span data-i18n="mission.start">Démarrer</span> <span aria-hidden="true">→</span></button>
+            <button id="mission-cancel" class="story-ghost" data-i18n="mission.cancel">Retour</button>
+          </div>
+          <small class="mission-note" id="mission-note"></small>
+        </section>
+        <div class="mission-drive" id="mission-drive" hidden>
+          <p class="mission-hint" id="mission-hint" data-tone="info"></p>
+          <div class="mission-pedal">
+            <button id="mission-slower" class="mission-step" aria-label="Viser 10 km/h de moins" data-i18n-aria-label="mission.pedal.slower">−</button>
+            <label class="mission-pedal-track"><span data-i18n="mission.pedal">Pédale</span><input type="range" id="mission-pedal" min="0" max="100" value="0" aria-label="Pédale d’accélérateur : règle l’allure visée" data-i18n-aria-label="mission.pedal.aria"></label>
+            <button id="mission-faster" class="mission-step" aria-label="Viser 10 km/h de plus" data-i18n-aria-label="mission.pedal.faster">+</button>
+            <output id="mission-target" for="mission-pedal"></output>
+          </div>
+          <dl class="mission-ledger" aria-live="off">
+            <div data-kind="consumed"><dt data-i18n="mission.ledger.consumed">Dépensé</dt><dd><span id="mission-consumed">0,00</span> kWh</dd></div>
+            <div data-kind="recovered"><dt data-i18n="mission.ledger.recovered">Rendu par le moteur</dt><dd><span id="mission-recovered">0,00</span> kWh</dd></div>
+            <div data-kind="friction"><dt data-i18n="mission.ledger.friction">Perdu dans les freins</dt><dd><span id="mission-friction">0,00</span> kWh</dd></div>
+          </dl>
+        </div>
+        <section class="mission-card mission-result" id="mission-result" aria-labelledby="mission-result-title" hidden>
+          <span class="sv-kicker" id="mission-result-kicker"></span>
+          <div class="mission-stars" id="mission-stars" role="img"></div>
+          <h2 id="mission-result-title"></h2>
+          <p class="mission-result-sub" id="mission-result-sub"></p>
+          <div class="mission-battery" aria-hidden="true"><span><b id="mission-val-start"></b><i id="mission-bar-start"></i><small data-i18n="mission.result.at.start">Départ</small></span><span><b id="mission-val-summit"></b><i id="mission-bar-summit"></i><small data-i18n="mission.result.at.summit">Sommet</small></span><span><b id="mission-val-end"></b><i id="mission-bar-end"></i><small data-i18n="mission.result.at.end">Arrivée</small></span></div>
+          <p class="sr-only" id="mission-battery-copy"></p>
+          <dl class="mission-rows" id="mission-rows"></dl>
+          <p class="mission-insight" id="mission-insight"></p>
+          <ul class="mission-checks" id="mission-checks"></ul>
+          <p class="mission-advice" id="mission-advice"></p>
+          <div class="story-end mission-actions">
+            <button id="mission-replay" class="story-cta"><span aria-hidden="true">↺</span> <span data-i18n="mission.replay">Rejouer</span></button>
+            <button id="mission-share" class="story-ghost"><span data-i18n="mission.share">Partager</span> <span aria-hidden="true">↗</span></button>
+            <button id="mission-explore" class="story-ghost"><span data-i18n="mission.explore">Explorer librement</span> <span aria-hidden="true">→</span></button>
+          </div>
+          <small class="mission-note" id="mission-result-note"></small>
+        </section>
       </div>
       <div class="stage-title" aria-hidden="true"><span>ÉLECTRIQUE</span><span>01 — BERLINE ÉLECTRIQUE</span></div>
       <div id="scene" aria-label="Voiture électrique en 3D"></div>
@@ -113,6 +194,8 @@
               <button id="labels-toggle" aria-pressed="false"><span aria-hidden="true">⌖</span> Repères</button>
               <button id="xray-toggle" aria-pressed="false"><span aria-hidden="true">◈</span> Voir à travers</button>
               <button id="reset-view"><span aria-hidden="true">↺</span> Recentrer la voiture</button>
+              <button id="sound-toggle-menu" class="menu-only" aria-pressed="false"><span aria-hidden="true">♪</span> <span data-i18n="sound.label">Son</span></button>
+              <button id="lang-switch-menu" class="menu-only"><span aria-hidden="true">⇄</span> <span data-i18n="lang.switch">English</span></button>
             </div>
           </div>
         </details>
@@ -145,12 +228,32 @@
         <div id="technical-copy" class="technical-copy" hidden></div>
       </section>
 
-      <section class="challenge" id="challenge" hidden aria-labelledby="challenge-title">
-        <div class="eyebrow" id="challenge-progress">LE PETIT DÉFI · 1 / 3</div>
-        <h2 id="challenge-title"></h2>
-        <div id="challenge-answers" class="challenge-answers"></div>
-        <p id="challenge-feedback" aria-live="polite"></p>
-        <button id="challenge-next" class="primary-small" hidden>Continuer →</button>
+      <section class="challenge" id="challenge" hidden aria-labelledby="challenge-heading">
+        <div id="challenge-menu" class="challenge-menu">
+          <div class="eyebrow" data-i18n="challenge.kicker">LE DÉFI</div>
+          <h2 id="challenge-heading" data-i18n="challenge.title">Prends le volant.</h2>
+          <button class="challenge-card featured" id="challenge-col">
+            <span class="challenge-card-art" aria-hidden="true"><svg viewBox="0 0 120 44" preserveAspectRatio="none"><path d="M0 40 L14 40 L52 8 L60 8 L96 34 L120 40 L120 44 L0 44 Z"/></svg></span>
+            <strong data-i18n="challenge.col.title">Le col de l’Ohm</strong>
+            <span data-i18n="challenge.col.copy">Monte à 1 827 m, puis redescends. Combien d’énergie la descente te rendra-t-elle ?</span>
+            <small><span data-i18n="challenge.col.meta">Conduite · environ 1 min 30</span><b id="challenge-best" hidden></b></small>
+            <em><span data-i18n="challenge.col.cta">Prendre le volant</span> <span aria-hidden="true">→</span></em>
+          </button>
+          <button class="challenge-card" id="challenge-quiz-open">
+            <strong data-i18n="challenge.quiz.title">Le quiz</strong>
+            <span data-i18n="challenge.quiz.copy">Trois questions pour vérifier que le courant passe.</span>
+            <small data-i18n="challenge.quiz.meta">Questions · 1 minute</small>
+            <em><span data-i18n="challenge.quiz.cta">Répondre</span> <span aria-hidden="true">→</span></em>
+          </button>
+        </div>
+        <div id="challenge-quiz" hidden>
+          <button class="challenge-back" id="challenge-back" data-i18n="challenge.back">← Les défis</button>
+          <div class="eyebrow" id="challenge-progress">LE PETIT DÉFI · 1 / 3</div>
+          <h2 id="challenge-title"></h2>
+          <div id="challenge-answers" class="challenge-answers"></div>
+          <p id="challenge-feedback" aria-live="polite"></p>
+          <button id="challenge-next" class="primary-small" hidden>Continuer →</button>
+        </div>
       </section>
 
       <section class="console" id="console" aria-label="Expérimenter le fonctionnement de la voiture">
@@ -176,6 +279,11 @@
           <div class="interaction" id="charge-interaction"><button id="plug-toggle" class="plug-button"><span aria-hidden="true">Ω</span><span id="plug-label">Brancher le câble</span><span aria-hidden="true">→</span></button><p id="charge-hint">La voiture est à l’arrêt. À toi de la brancher.</p></div>
           <div class="interaction" id="drive-interaction" hidden><label for="pedal">Accélérateur <output id="pedal-value">0 %</output></label><input id="pedal" type="range" min="0" max="100" value="0" aria-label="Pression sur l’accélérateur"><div class="speed-display"><strong id="speed-value">0</strong><span>km/h simulés</span></div></div>
           <div class="interaction" id="regen-interaction" hidden><label for="regen">Freinage <output id="regen-value">65 %</output></label><input id="regen" type="range" min="0" max="100" value="65" aria-label="Intensité du freinage régénératif"><p id="regen-hint">Accélère d’abord pour pouvoir récupérer.</p><button class="text-action" id="drive-again">Rouler ↗</button></div>
+          <div class="energy-ledger" id="energy-ledger" hidden role="group">
+            <span data-kind="consumed"><small data-i18n="ledger.consumed">Dépensé</small><b id="ledger-consumed">0</b></span>
+            <span data-kind="recovered"><small data-i18n="ledger.recovered">Récupéré</small><b id="ledger-recovered">0</b></span>
+            <span class="ledger-share" id="ledger-share"></span>
+          </div>
           <div class="energy-route" id="energy-route" aria-label="Trajet de l’énergie"><span>Borne</span><i>→</i><span>Batterie</span></div>
         </div>
       </section>
@@ -193,6 +301,22 @@
     <h3>Sources pédagogiques</h3><ul><li><a href="https://afdc.energy.gov/vehicles/how-do-all-electric-cars-work" target="_blank" rel="noopener noreferrer">DOE — composants d’une voiture électrique et recharge</a></li><li><a href="https://www.fueleconomy.gov/feg/atv-ev.shtml" target="_blank" rel="noopener noreferrer">DOE / EPA — conversions, pertes et récupération</a></li><li><a href="https://onlinelibrary.wiley.com/doi/10.1155/etep/3264311" target="_blank" rel="noopener noreferrer">Moteur Model 3 — 54 encoches, six pôles et aimants enterrés</a></li><li><a href="https://news.panasonic.com/global/stories/993" target="_blank" rel="noopener noreferrer">Panasonic — cellules cylindriques 2170</a></li><li><a href="https://service.tesla.com/docs/Model3/ServiceManual/en-us/GUID-EF4FF490-1CAD-4F69-80B7-BA93994EB821.html" target="_blank" rel="noopener noreferrer">Tesla — onduleur intégré et connexions triphasées</a></li><li><a href="https://service.tesla.com/docs/Model3/ServiceManual/en-us/GUID-30AA424E-D9A3-4CCF-B948-C1776C851A0D.html" target="_blank" rel="noopener noreferrer">Tesla — chargeur embarqué et baie électronique du pack</a></li><li><a href="https://www.tesla.com/ownersmanual/model3/en_us/GUID-7FE78D73-0A17-47C4-B21B-54F641FFAEF4.html" target="_blank" rel="noopener noreferrer">Tesla — batterie et identification du circuit haute tension</a></li></ul>
     <h3>Crédits 3D</h3><p>Carrosserie adaptée de <a href="https://sketchfab.com/3d-models/tesla-2018-model-3-5ef9b845aaf44203b6d04e2c677e444f" target="_blank" rel="noopener noreferrer">Tesla 2018 Model 3, par Ameer Studio</a>, sous <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> : préparation conservant l’habitacle et 147 éléments séparés, mise à l’échelle, nouveaux matériaux et optimisation dans Blender. Roues, borne et nouveaux carters moteur créés dans Blender pour Ohm Sweet Ohm. Moteur en coupe, batterie à quatre modules, BMS, onduleur et chargeur : reconstructions originales inspirées de l’architecture réelle. Densité des cellules, circuits et déplacements restent simplifiés pour l’apprentissage. Les anciens scans de <a href="https://sketchfab.com/mkonstadakis" target="_blank" rel="noopener noreferrer">mkonstadakis</a>, sous CC BY 4.0, restent conservés dans les ressources historiques et ne sont plus chargés. Rendu avec Three.js r164, MIT.</p><a href="THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener noreferrer">Registre complet des licences →</a>
     <p class="about-signature">22 septembre 2026 — Ohm Sweet Ohm · conception avec Codex, OpenAI GPT-6 (variante exacte non exposée).</p>
+  </dialog>
+  <dialog id="keys-dialog" class="about-dialog keys-dialog" aria-labelledby="keys-title">
+    <button id="keys-close" class="close-button" aria-label="Fermer les raccourcis" data-i18n-aria-label="keys.close">×</button>
+    <h2 id="keys-title" data-i18n="keys.title">Au clavier</h2>
+    <dl class="keys-list">
+      <div><dt><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></dt><dd data-i18n="keys.modes">Recharger · Rouler · Récupérer</dd></div>
+      <div><dt><kbd>↑</kbd><kbd>↓</kbd></dt><dd data-i18n="keys.pedal">Accélérer · lever le pied</dd></div>
+      <div><dt><kbd>0</kbd></dt><dd data-i18n="keys.lift">Lever complètement le pied</dd></div>
+      <div><dt><kbd>Espace</kbd></dt><dd data-i18n="keys.pause">Pause</dd></div>
+      <div><dt><kbd>C</kbd></dt><dd data-i18n="keys.current">Voir le courant</dd></div>
+      <div><dt><kbd>M</kbd></dt><dd data-i18n="keys.sound">Son</dd></div>
+      <div><dt><kbd>H</kbd></dt><dd data-i18n="keys.story">Histoire</dd></div>
+      <div><dt><kbd>G</kbd></dt><dd data-i18n="keys.mission">Le col de l’Ohm</dd></div>
+      <div><dt><kbd>?</kbd></dt><dd data-i18n="keys.help">Cette aide</dd></div>
+      <div><dt><kbd>Échap</kbd></dt><dd data-i18n="keys.escape">Fermer · revenir</dd></div>
+    </dl>
   </dialog>
   <script type="importmap">{"imports":{"three":"./libs/three.module.min.js"}}</script>
   <script type="module" src="js/main.js?v=20260930-6"></script>
