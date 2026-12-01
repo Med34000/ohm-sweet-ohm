@@ -87,7 +87,7 @@ export function createMissionUI(route) {
     $('mission-friction').textContent = fixed(read.frictionKWh, 2);
     $('mission-drive').dataset.flow = read.flow;
     const hint = missionHint(trip, route, { running, pedal });
-    const text = t(hint.key, hint.params);
+    const text = t(hint.key, 'altitude' in hint.params ? { ...hint.params, altitude: formatNumber(hint.params.altitude) } : hint.params);
     if (text !== lastHint) { lastHint = text; $('mission-hint').textContent = text; $('mission-hint').dataset.tone = hint.tone; }
   }
   function showResult(result) {

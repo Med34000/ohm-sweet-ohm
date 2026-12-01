@@ -28,7 +28,7 @@ Les explications partent de zéro, avec plus de détails à la demande.
 
 ## La mission : le col de l'Ohm
 
-![Descente du col : le moteur retient la voiture, la batterie remonte](docs/media/mission-descente.jpg)
+![Passage du col : la batterie baisse en montée, puis remonte dès que la pente entraîne le moteur](docs/media/col-de-l-ohm.gif)
 
 620 m à gravir, puis à redescendre. En montée, la batterie paie chaque mètre gagné ; en descente, la pente entraîne le moteur et la jauge **remonte**. À l'arrivée, le bilan répond à la question du projet avec tes propres chiffres : combien d'énergie la descente t'a rendue, et ce qui serait parti en chaleur dans des freins classiques.
 
@@ -38,11 +38,17 @@ Trois étoiles à décrocher, une par idée à retenir :
 2. **Garder les freins froids** : lever le pied avant les lacets, pour que ce soit le moteur qui freine.
 3. **Rester sobre** sans traîner : inutile de rouler à la limite, l'air coûte cher.
 
-| Tableau de bord, bilan et version mobile | |
-|---|---|
-| ![Carte de résultat avec trois étoiles](docs/media/mission-resultat.jpg) | ![Accueil, mission et résultat sur téléphone](docs/media/mobile.jpg) |
+| En descente | Le bilan | Sur téléphone |
+|---|---|---|
+| ![Descente du col : le moteur retient la voiture, la batterie remonte](docs/media/mission-descente.jpg) | ![Carte de résultat avec trois étoiles](docs/media/mission-resultat.jpg) | ![Accueil, mission et résultat sur téléphone](docs/media/mobile.jpg) |
 
 Le parcours est fictif (le sommet culmine à 1 827 m : l'année où Georg Ohm publie sa loi) et le trajet est accéléré 25 fois. Le bilan d'énergie, lui, se referme à chaque pas de calcul : c'est vérifié par les tests.
+
+## Dans le laboratoire
+
+| Le courant en conduite, avec le bilan | Le secret du moteur |
+|---|---|
+| ![Mode Courant : 71 kW sortent de la batterie, bilan dépensé et récupéré](docs/media/courant.jpg) | ![Moteur en coupe : champ magnétique tournant et rotor](docs/media/moteur.jpg) |
 
 ## Lancer en local
 
