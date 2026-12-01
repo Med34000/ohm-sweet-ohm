@@ -71,7 +71,9 @@ export function buildSoundGraph(context) {
 
 /** Applique des cibles au graphe, avec un lissage qui évite tout claquement. */
 export function applySoundTargets(graph, targets, smoothing = 0.09) {
-  const at = graph.context.currentTime, set = (param, value) => param.setTargetAtTime(value, at, smoothing);
+  const at = graph.context.currentTime;
+  // On repart de la valeur courante : les consignes précédentes ne s’accumulent pas.
+  const set = (param, value) => { param.cancelScheduledValues(at); param.setTargetAtTime(value, at, smoothing); };
   set(graph.motor.frequency, targets.motorHz); set(graph.harmonic.frequency, targets.motorHz * 2.01);
   set(graph.motorGain.gain, targets.motorGain); set(graph.harmonicGain.gain, targets.harmonicGain);
   set(graph.filter.frequency, targets.filterHz);
@@ -105,7 +107,7 @@ export const SOUND_CUES = Object.freeze({
 });
 
 export function createSound({ storageKey = 'oso-sound' } = {}) {
-  let graph = null, enabled = false;
+  let graph = null, enabled = false, lastUpdate = -1;
   try { enabled = localStorage.getItem(storageKey) === '1'; } catch { /* stockage indisponible */ }
   const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
   const supported = Boolean(Context);
@@ -135,7 +137,13 @@ export function createSound({ storageKey = 'oso-sound' } = {}) {
       return enabled;
     },
     /** À chaque image : l’état de la voiture pilote le moteur, le roulement et la recharge. */
-    update(frame) { if (enabled && graph && graph.context.state === 'running') applySoundTargets(graph, soundTargets(frame)); },
+    update(frame) {
+      if (!enabled || !graph || graph.context.state !== 'running') return;
+      // Une vingtaine de mises à jour par seconde suffit : le lissage fait le reste.
+      const now = graph.context.currentTime;
+      if (now - lastUpdate < 0.05) return;
+      lastUpdate = now; applySoundTargets(graph, soundTargets(frame));
+    },
     cue(name) { if (enabled && graph && graph.context.state === 'running' && SOUND_CUES[name]) SOUND_CUES[name](graph); },
   };
 }

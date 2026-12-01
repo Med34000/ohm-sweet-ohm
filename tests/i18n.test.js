@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { LANGUAGES, DICTIONARIES, detectLanguage, translate, lang, t } from '../js/i18n/index.js';
+import { LANGUAGES, DICTIONARIES, detectLanguage, isRobot, translate, lang, t } from '../js/i18n/index.js';
 import { FR } from '../js/i18n/fr.js';
 import { EN } from '../js/i18n/en.js';
 
@@ -19,6 +19,22 @@ test('la langue suit l’adresse, puis le choix mémorisé, puis le navigateur',
   assert.equal(detectLanguage({ preferred: ['de-CH', 'it'] }), 'en', 'ni français ni anglais : anglais');
   assert.equal(detectLanguage(), 'fr', 'sans aucune information : la langue de référence');
   assert.deepEqual(LANGUAGES, ['fr', 'en']); assert.equal(lang, 'fr', 'les tests s’exécutent dans la langue de référence');
+});
+
+test('les robots indexent la page de référence en français, et l’anglais sous son adresse', async () => {
+  assert.equal(isRobot('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'), true);
+  assert.equal(isRobot('Twitterbot/1.0'), true); assert.equal(isRobot('facebookexternalhit/1.1'), true);
+  assert.equal(isRobot('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15'), false);
+  assert.equal(isRobot(undefined), false);
+  assert.equal(detectLanguage({ preferred: ['en-US'], robot: true }), 'fr');
+  assert.equal(detectLanguage({ stored: 'en', preferred: ['en-US'], robot: true }), 'fr');
+  assert.equal(detectLanguage({ search: '?lang=en', robot: true }), 'en', 'l’adresse explicite reste prioritaire');
+  // Le script du document (avant l’affichage) applique la même liste de robots que le module.
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../js/i18n/index.js', import.meta.url), 'utf8');
+  const pattern = /\/bot\|crawl[^/]+\/i/;
+  assert.equal(html.match(pattern)?.[0], source.match(pattern)?.[0], 'même expression dans index.html et js/i18n/index.js');
+  assert.ok(html.includes('hreflang="en" href="https://ohm-sweet-ohm.netlify.app/?lang=en"'));
 });
 
 async function documentKeys() {

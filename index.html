@@ -12,7 +12,10 @@
     (function () {
       try {
         var ok = function (v) { v = String(v || '').slice(0, 2).toLowerCase(); return v === 'fr' || v === 'en' ? v : ''; };
-        var lang = ok(new URLSearchParams(location.search).get('lang')) || ok(localStorage.getItem('oso-lang'));
+        var lang = ok(new URLSearchParams(location.search).get('lang'));
+        // Robots d’indexation : la page de référence reste en français (voir isRobot dans js/i18n/index.js).
+        if (!lang && /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly|lighthouse/i.test(navigator.userAgent)) lang = 'fr';
+        if (!lang) lang = ok(localStorage.getItem('oso-lang'));
         if (!lang) { var list = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language]; lang = 'en'; for (var i = 0; i < list.length; i++) if (ok(list[i])) { lang = ok(list[i]); break; } }
         if (lang !== 'fr') { var root = document.documentElement; root.lang = lang; root.classList.add('i18n-pending'); setTimeout(function () { root.classList.remove('i18n-pending'); }, 4000); }
       } catch (error) { /* stockage ou adresse indisponible : la page reste en français */ }

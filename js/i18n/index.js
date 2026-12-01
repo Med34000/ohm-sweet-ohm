@@ -12,10 +12,18 @@ export const LANGUAGES = Object.freeze(['fr', 'en']);
 export const DICTIONARIES = Object.freeze({ fr: FR, en: EN });
 const STORAGE_KEY = 'oso-lang';
 
-/** Ordre de priorité : ?lang= dans l’adresse, choix mémorisé, langue du navigateur ; l’anglais sinon. */
-export function detectLanguage({ search = '', stored = null, preferred = [] } = {}) {
+/** Robots d’indexation et d’aperçu : ils annoncent souvent l’anglais, quelle que soit la page visitée. */
+export const isRobot = userAgent => /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly|lighthouse/i.test(String(userAgent || ''));
+
+/**
+ * Ordre de priorité : ?lang= dans l’adresse, choix mémorisé, langue du navigateur ; l’anglais sinon.
+ * Un robot sans ?lang= reçoit la langue de référence : l’adresse du site reste indexée en français,
+ * et la version anglaise sous son adresse propre (?lang=en, déclarée par les balises hreflang).
+ */
+export function detectLanguage({ search = '', stored = null, preferred = [], robot = false } = {}) {
   const asked = new URLSearchParams(search).get('lang')?.toLowerCase().slice(0, 2);
   if (LANGUAGES.includes(asked)) return asked;
+  if (robot) return 'fr';
   if (LANGUAGES.includes(stored)) return stored;
   for (const tag of preferred) {
     const code = String(tag || '').toLowerCase().slice(0, 2);
@@ -29,7 +37,7 @@ function readStored() { try { return globalThis.localStorage?.getItem(STORAGE_KE
 // Hors navigateur (tests Node, qui exposent pourtant un `navigator`), la langue de référence s’applique.
 const browser = typeof globalThis.document !== 'undefined' ? globalThis.navigator : null;
 export const lang = detectLanguage({
-  search: globalThis.location?.search ?? '', stored: readStored(),
+  search: globalThis.location?.search ?? '', stored: readStored(), robot: isRobot(browser?.userAgent),
   preferred: browser?.languages?.length ? browser.languages : browser?.language ? [browser.language] : [],
 });
 export const locale = lang === 'fr' ? 'fr-CH' : 'en-GB';
@@ -64,8 +72,11 @@ export function applyDocument(root = globalThis.document) {
 
 export function setLanguage(next) {
   if (!LANGUAGES.includes(next) || next === lang) return;
-  try { globalThis.localStorage?.setItem(STORAGE_KEY, next); } catch { /* stockage indisponible : l’adresse suffit */ }
+  let remembered = false;
+  try { globalThis.localStorage?.setItem(STORAGE_KEY, next); remembered = globalThis.localStorage?.getItem(STORAGE_KEY) === next; } catch { /* stockage indisponible : l’adresse suffit */ }
   const url = new URL(globalThis.location.href);
+  // Choix mémorisé et adresse sans ?lang= : un simple rechargement suffit (et fonctionne aussi dans un cadre intégré).
+  if (remembered && !url.searchParams.has('lang')) { globalThis.location.reload(); return; }
   url.searchParams.set('lang', next);
   globalThis.location.assign(url);
 }

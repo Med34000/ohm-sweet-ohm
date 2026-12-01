@@ -308,15 +308,14 @@ async function shareMission() {
   const url = new URL(location.href); url.search = ''; url.hash = ''; url.searchParams.set('mission', 'col'); if (lang !== 'fr') url.searchParams.set('lang', lang);
   const payload = { title: t('mission.share.title'), text: missionUI.shareText(missionOutcome), url: url.href };
   const label = $('mission-share').querySelector('[data-i18n]');
-  try {
-    if (navigator.share) { await navigator.share(payload); return; }
-    await navigator.clipboard.writeText(`${payload.text} ${payload.url}`);
-    label.textContent = t('mission.share.copied'); announce(t('mission.share.copied'));
-  } catch (error) {
-    if (error?.name === 'AbortError') return; // partage annulé par le visiteur
-    label.textContent = t('mission.share.failed'); announce(t('mission.share.failed'));
+  const say = key => { label.textContent = t(key); announce(t(key)); setTimeout(() => { label.textContent = t('mission.share'); }, 2600); };
+  // Partage du système s’il existe ; sinon, ou s’il est refusé (page intégrée), copie dans le presse-papiers.
+  if (navigator.share) {
+    try { await navigator.share(payload); return; }
+    catch (error) { if (error?.name === 'AbortError') return; }
   }
-  setTimeout(() => { label.textContent = t('mission.share'); }, 2600);
+  try { await navigator.clipboard.writeText(`${payload.text} ${payload.url}`); say('mission.share.copied'); }
+  catch { say('mission.share.failed'); }
 }
 $('mission-entry').addEventListener('click', openMission);
 $('story-mission').addEventListener('click', () => { endStory(); openMission(); });

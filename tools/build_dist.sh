@@ -155,7 +155,7 @@ try:
     # Les noms actuels ne sont pas des empreintes du contenu : éviter un cache navigateur immuable.
     # Le CDN Netlify conserve son cache statique et l’invalide au déploiement ; le navigateur revalide.
     (staging / '_headers').write_text(
-        f'# {timestamp:%Y-%m-%d %H:%M} (Europe/Zurich) — Codex — OpenAI\n'
+        f'# {timestamp:%Y-%m-%d %H:%M} (Europe/Zurich) — généré par tools/build_dist.sh\n'
         '# Dossier généré et vérifié ; ne pas copier les archives dans Netlify.\n'
         '/*\n'
         '  Cache-Control: public, max-age=0, must-revalidate\n'
