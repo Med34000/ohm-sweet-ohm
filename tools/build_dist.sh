@@ -1,6 +1,7 @@
 #!/bin/sh
 # Ohm Sweet Ohm — prépare le dossier `dist/` à mettre en ligne (site statique, aucun build JavaScript).
 # 2026-09-30 ≈19:00 (Europe/Zurich) — Codex — OpenAI.
+# 2026-12-01 ≈22:10 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 : manifeste, icônes, aperçu social, robots.
 # Usage : sh tools/build_dist.sh ; --check vérifie les sources sans construire ou remplacer dist/.
 # Liste autorisée uniquement : application, bibliothèques locales, modèles Web et registre de licences.
 # L’ancien dist/ est conservé dans _archive/dist-builds/ après validation du nouveau dossier.
@@ -33,6 +34,9 @@ if dist.is_symlink() or (dist.exists() and not dist.is_dir()):
 # Les sources Blender, archives, outils, tests et exports ne font jamais partie de cette liste.
 files = {
     Path('index.html'), Path('THIRD_PARTY_NOTICES.md'), Path('css/styles.css'),
+    Path('manifest.webmanifest'), Path('robots.txt'), Path('sitemap.xml'),
+    *(Path('assets/icons') / name for name in ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png']),
+    Path('assets/social/og-image.jpg'),
     *(path.relative_to(root) for path in (root / 'js').rglob('*.js')
       if not any(part.startswith('.') for part in path.relative_to(root).parts)),
     *(Path('libs') / name for name in ['three.module.min.js', 'GLTFLoader.js', 'OrbitControls.js',
@@ -75,9 +79,14 @@ def reference(url, owner, *, runtime=False):
 class DocumentReferences(HTMLParser):
     def handle_starttag(self, tag, attributes):
         attributes = dict(attributes)
+        # Adresse canonique et versions linguistiques : des liens déclaratifs, jamais chargés par la page.
+        declarative = tag == 'link' and attributes.get('rel', '').lower() in ('canonical', 'alternate')
         for key in ('src', 'href'):
             if attributes.get(key):
-                reference(attributes[key], Path('index.html'), runtime=tag in ('script', 'img', 'link'))
+                reference(attributes[key], Path('index.html'), runtime=tag in ('script', 'img', 'link') and not declarative)
+        # Aperçu social : l’image citée par une adresse absolue du site doit faire partie de la publication.
+        if tag == 'meta' and attributes.get('property') == 'og:image' and attributes.get('content'):
+            reference('/' + urlsplit(attributes['content']).path.lstrip('/'), Path('index.html'))
 
 try:
     html = (root / 'index.html').read_text()
@@ -115,6 +124,9 @@ try:
                 if item.get('uri'):
                     reference(item['uri'], relative, runtime=True)
     json.loads((root / 'assets/web/elan-sedan-manifest.json').read_text())
+    manifest = json.loads((root / 'manifest.webmanifest').read_text())
+    for icon in manifest.get('icons', []):
+        reference(icon['src'], Path('manifest.webmanifest'), runtime=True)
     node = shutil.which('node')
     if not node:
         raise ValueError('Node.js est requis pour vérifier la syntaxe des modules locaux.')
@@ -149,6 +161,9 @@ try:
         '  Cache-Control: public, max-age=0, must-revalidate\n'
         '  X-Content-Type-Options: nosniff\n'
         '  Referrer-Policy: strict-origin-when-cross-origin\n'
+        '  Permissions-Policy: camera=(), microphone=(), geolocation=()\n'
+        '/manifest.webmanifest\n'
+        '  Content-Type: application/manifest+json; charset=utf-8\n'
     )
     if dist.exists():
         backups = root / '_archive' / 'dist-builds'

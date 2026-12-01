@@ -1,5 +1,5 @@
 // Ohm Sweet Ohm — mission « Le col de l’Ohm » : ce que le tableau de bord doit montrer et dire.
-// 2026-12-01 ≈22:40 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2.
+// 2026-12-01 ≈21:35 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2.
 //
 // Logique pure (ni DOM ni three.js) : géométrie du profil d’altitude, choix du message affiché,
 // résumé du résultat. main.js s’en sert pour dessiner ; tests/mission.test.js la vérifie.

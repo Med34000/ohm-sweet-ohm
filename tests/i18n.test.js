@@ -1,4 +1,4 @@
-// 2026-12-01 ≈23:58 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 :
+// 2026-12-01 ≈21:50 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 :
 // langues : choix, repli, parité des dictionnaires et balises du document.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,12 +21,20 @@ test('la langue suit l’adresse, puis le choix mémorisé, puis le navigateur',
   assert.deepEqual(LANGUAGES, ['fr', 'en']); assert.equal(lang, 'fr', 'les tests s’exécutent dans la langue de référence');
 });
 
-test('les deux dictionnaires ont exactement les mêmes clés et les mêmes variables', () => {
-  assert.deepEqual(Object.keys(EN).sort(), Object.keys(FR).sort());
+async function documentKeys() {
+  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  return [...html.matchAll(/data-i18n(?:-html|-aria-label|-title|-content|-placeholder)?="([^"]+)"/g)].map(match => match[1]);
+}
+
+test('l’anglais couvre tout le français, plus les textes écrits dans le document', async () => {
+  const fromDocument = new Set(await documentKeys());
   for (const key of Object.keys(FR)) {
+    assert.ok(key in EN, `clé absente de l’anglais : ${key}`);
     assert.ok(FR[key].trim() && EN[key].trim(), `${key} : texte vide`);
     assert.deepEqual(placeholders(EN[key]), placeholders(FR[key]), `${key} : variables différentes`);
   }
+  // Aucune traduction orpheline : chaque clé anglaise sert au script (donc existe en français) ou au document.
+  for (const key of Object.keys(EN)) assert.ok(key in FR || fromDocument.has(key), `clé anglaise sans usage : ${key}`);
   assert.equal(DICTIONARIES.fr, FR); assert.equal(DICTIONARIES.en, EN);
 });
 
@@ -44,9 +52,54 @@ test('typographie française : espace insécable avant les signes doubles et le 
   assert.match(FR['mission.result.title'], / %/);
 });
 
-test('chaque clé citée dans le document existe dans les deux langues', async () => {
-  const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
-  const keys = [...html.matchAll(/data-i18n(?:-html|-aria-label|-title|-content|-placeholder)?="([^"]+)"/g)].map(match => match[1]);
-  assert.ok(keys.length > 40, `${keys.length} clés dans index.html`);
-  for (const key of keys) { assert.ok(key in FR, `clé absente du français : ${key}`); assert.ok(key in EN, `clé absente de l’anglais : ${key}`); }
+test('chaque clé citée dans le document est traduite, et chaque clé appelée par les scripts existe', async () => {
+  const keys = await documentKeys();
+  assert.ok(keys.length > 120, `${keys.length} clés dans index.html`);
+  for (const key of keys) assert.ok(key in EN, `clé du document absente de l’anglais : ${key}`);
+  // Appels t('clé') littéraux dans les scripts : la clé doit exister en français.
+  for (const file of ['main.js', 'mission-ui.js', 'scene.js']) {
+    const source = await readFile(new URL(`../js/${file}`, import.meta.url), 'utf8');
+    for (const [, key] of source.matchAll(/\bt\('([a-z0-9.\-]+)'/gi)) assert.ok(key in FR, `${file} : clé inconnue ${key}`);
+  }
+});
+
+test('le contenu pédagogique anglais reflète exactement la structure française', async () => {
+  const { STORY_EN, MODES_EN, PARTS_EN, LESSONS_EN, QUESTIONS_EN, STOPS_EN, PIECES_EN } = await import('../js/i18n/content-en.js');
+  const { STORY_STEPS } = await import('../js/story.js');
+  const { TECHNICAL_PARTS, LESSONS } = await import('../js/data/technical-lessons.js');
+  const { ENERGY_ROUTES } = await import('../js/data/energy-routes.js');
+  assert.deepEqual(Object.keys(STORY_EN), STORY_STEPS.map(step => step.id));
+  for (const words of Object.values(STORY_EN)) assert.ok(words.kicker && words.title && words.text);
+  assert.deepEqual(Object.keys(MODES_EN), ['charge', 'drive', 'regen']);
+  for (const key of Object.keys(TECHNICAL_PARTS)) {
+    const fr = TECHNICAL_PARTS[key], en = PARTS_EN[key];
+    assert.ok(en, `fiche ${key} traduite`);
+    assert.equal(en.diagram.length, fr.diagram.length, `${key} : schéma`);
+    const paragraphs = html => (html.match(/<p\b/g) || []).length, notes = html => (html.match(/class="tech-note"/g) || []).length;
+    assert.equal(paragraphs(en.technical), paragraphs(fr.technical), `${key} : même nombre de paragraphes`);
+    assert.equal(notes(en.technical), notes(fr.technical), `${key} : la réserve « illustratif » est conservée`);
+  }
+  for (const key of ['chargePort', 'reduction', 'wheel']) assert.ok(PARTS_EN[key]?.name && PARTS_EN[key].technical, `fiche ${key}`);
+  assert.deepEqual(Object.keys(LESSONS_EN).sort(), Object.keys(LESSONS).sort());
+  for (const [part, steps] of Object.entries(LESSONS)) {
+    assert.equal(LESSONS_EN[part].length, steps.length, `${part} : même nombre d’étapes`);
+    steps.forEach((step, index) => assert.equal(LESSONS_EN[part][index].labels.length, step.labels.length, `${part}/${step.id} : mêmes repères`));
+  }
+  assert.equal(QUESTIONS_EN.length, 3);
+  for (const question of QUESTIONS_EN) { assert.equal(question.options.length, 3); assert.ok(!('correct' in question), 'la bonne réponse reste celle du français'); }
+  for (const [route, { stops }] of Object.entries(ENERGY_ROUTES)) assert.deepEqual(Object.keys(STOPS_EN[route]), stops.map(stop => stop.id), `étapes ${route}`);
+  // Les chiffres cités dans une fiche ne changent pas d’une langue à l’autre.
+  const digits = text => (text.replace(/<[^>]+>/g, '').match(/\d[\d\s.,]*\d|\d/g) || []).map(value => value.replace(/[\s.,\u00a0\u202f]/g, '')).sort();
+  for (const key of Object.keys(TECHNICAL_PARTS)) assert.deepEqual(digits(PARTS_EN[key].technical), digits(TECHNICAL_PARTS[key].technical), `${key} : mêmes valeurs`);
+  assert.ok(Object.keys(PIECES_EN).length > 150);
+  for (const [fr, en] of Object.entries(PIECES_EN)) assert.ok(fr.trim() && en.trim());
+});
+
+test('hors de l’anglais, le contenu d’origine est renvoyé tel quel', async () => {
+  const { localizeModes, localizeParts, localizeLessons, localizeQuestions, storyCopy, stopCopy, pieceLabel } = await import('../js/i18n/content.js');
+  const sample = { a: { title: 'Titre' } }, list = [{ text: 'Question' }];
+  assert.equal(localizeModes(sample), sample); assert.equal(localizeParts(sample), sample); assert.equal(localizeLessons(sample), sample); assert.equal(localizeQuestions(list), list);
+  assert.deepEqual(storyCopy({ id: 'intro', kicker: 'K', title: 'T', text: 'X' }), { kicker: 'K', title: 'T', text: 'X' });
+  assert.deepEqual(stopCopy('drive', { id: 'motor', label: 'Moteur', detail: 'courant → rotation' }), { label: 'Moteur', detail: 'courant → rotation' });
+  assert.equal(pieceLabel('Disque de frein'), 'Disque de frein');
 });

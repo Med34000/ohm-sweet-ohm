@@ -1,5 +1,5 @@
 // Ohm Sweet Ohm — mission « Le col de l’Ohm » : tableau de bord, profil d’altitude et carte de résultat.
-// 2026-12-01 ≈23:10 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2.
+// 2026-12-01 ≈21:40 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2.
 //
 // Ce module ne connaît que le DOM de la mission. Le déroulement (départ, arrivée, sortie), la
 // simulation et la scène 3D restent dans main.js ; les calculs dans js/mission.js.

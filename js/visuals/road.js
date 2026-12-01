@@ -1,10 +1,9 @@
 // Ohm Sweet Ohm — route défilante : la voiture reste au centre du studio, la chaussée passe dessous.
-// 2026-12-01 ≈22:05 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2.
+// 2026-12-01 ≈21:25 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2.
 //
-// Deux objets seulement (2 appels de rendu) : un plan dont le shader dessine la chaussée, la ligne
-// centrale discontinue et les lignes de rive ; et, pendant la mission du col, quelques jalons à neige
-// instanciés. Le marquage défile à la vitesse réelle de la voiture (2 unités de scène = 1 mètre) :
-// c’est le repère de vitesse. Aucune texture, aucun fichier.
+// Un seul objet (1 appel de rendu) : un plan dont le shader dessine la chaussée, la ligne centrale
+// discontinue et les lignes de rive. Le marquage défile à la vitesse réelle de la voiture
+// (2 unités de scène = 1 mètre) : c’est le repère de vitesse. Aucune texture, aucun fichier.
 import * as THREE from 'three';
 
 export const ROAD = Object.freeze({
@@ -14,19 +13,9 @@ export const ROAD = Object.freeze({
   // La voiture roule à droite : la ligne centrale passe à sa gauche (+Z), la rive droite à sa droite (−Z).
   centerZ: 3.5, rightEdgeZ: -3.5, leftEdgeZ: 10.5,
   dashPeriod: 24, dashLength: 6,   // 3 m de trait, 9 m de vide
-  poleSpacing: 40, poles: 4,
 });
-
-/** Position longitudinale d’un jalon (index, décalage accumulé) ramenée dans la fenêtre visible. */
-export function polePosition(index, offset, { poleSpacing = ROAD.poleSpacing, poles = ROAD.poles } = {}) {
-  const span = poles * poleSpacing;
-  const x = ((index * poleSpacing + offset) % span + span) % span - span / 2;
-  return { x, span };
-}
-
-const gcd = (a, b) => (b ? gcd(b, a % b) : a);
-/** Le décalage boucle sur un multiple commun du marquage et des jalons : aucun saut à la reprise. */
-export const ROAD_WRAP = (() => { const span = ROAD.poles * ROAD.poleSpacing; return ROAD.dashPeriod * span / gcd(ROAD.dashPeriod, span); })();
+/** Le décalage boucle sur un multiple de la période du marquage : aucun saut à la reprise. */
+export const ROAD_WRAP = ROAD.dashPeriod * 64;
 
 export function createRoad() {
   const group = new THREE.Group(); group.name = 'Route défilante';
@@ -54,7 +43,7 @@ export function createRoad() {
       float line(float z, float at, float halfWidth) { return 1.0 - smoothstep(halfWidth, halfWidth + 0.06, abs(z - at)); }
       void main() {
         float x = vRoad.x, z = vRoad.y;
-        // Fondu doux aux deux extrémités et sur les accotements : la route n’a pas de bord net.
+        // Fondu doux aux deux extrémités et sur les accotements : la route n’a pas de bord net…
         float along = 1.0 - smoothstep(uHalfLength * 0.45, uHalfLength, abs(x));
         // … ni de coupure au bord du cadre : elle s’efface avant d’atteindre les limites de l’image.
         vec2 screen = gl_FragCoord.xy / uResolution;
@@ -78,31 +67,14 @@ export function createRoad() {
   surface.renderOrder = 1; surface.frustumCulled = false;
   surface.userData = { illustrativeAnnotation: true, description: 'Route schématique : elle défile à la vitesse simulée de la voiture.' };
   group.add(surface);
-
-  // Jalons à neige des routes de col : orange, bandeau noir au sommet. Une seule géométrie instanciée,
-  // plantée sur la rive droite (côté opposé à la caméra par défaut).
-  const poleGeometry = new THREE.CylinderGeometry(0.055, 0.055, 2.6, 6, 4);
-  poleGeometry.translate(0, 1.3, 0);
-  const colors = new Float32Array(poleGeometry.attributes.position.count * 3), tint = new THREE.Color();
-  for (let i = 0; i < poleGeometry.attributes.position.count; i++) {
-    const y = poleGeometry.attributes.position.getY(i);
-    tint.setHex(y > 2.2 || (y > 1.2 && y < 1.5) ? 0x1b1f1d : 0xff7a2f).toArray(colors, i * 3);
-  }
-  poleGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  const poleMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, toneMapped: false });
-  const poles = new THREE.InstancedMesh(poleGeometry, poleMaterial, ROAD.poles);
-  poles.name = 'Jalons à neige'; poles.frustumCulled = false; poles.visible = false; poles.castShadow = false;
-  poles.userData = { illustrativeAnnotation: true };
-  group.add(poles);
   group.visible = false;
 
-  const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), scale = new THREE.Vector3(), rotation = new THREE.Quaternion(), eye = new THREE.Vector3();
   let offset = 0;
   return {
-    group, surface, poles, metrics: { drawCalls: 2, poles: ROAD.poles },
+    group, surface, metrics: { drawCalls: 1 },
     get offset() { return offset; },
-    /** speed en m/s ; visibility et poleVisibility de 0 à 1 ; dark : 0 studio clair, 1 studio sombre. */
-    update({ dt = 0, speed = 0, running = true, visibility = 0, poleVisibility = 0, dark = 0, renderer = null, camera = null } = {}) {
+    /** speed en m/s ; visibility de 0 à 1 ; dark : 0 studio clair, 1 studio sombre. */
+    update({ dt = 0, speed = 0, running = true, visibility = 0, dark = 0, renderer = null } = {}) {
       group.visible = visibility > 0.01;
       if (!group.visible) return;
       // La voiture avance vers −X : la route défile vers +X.
@@ -111,22 +83,7 @@ export function createRoad() {
       material.uniforms.uVis.value = visibility;
       material.uniforms.uDark.value = dark;
       renderer?.getDrawingBufferSize(material.uniforms.uResolution.value);
-      poles.visible = poleVisibility > 0.01;
-      if (!poles.visible) return;
-      poleMaterial.opacity = visibility * poleVisibility;
-      if (camera) group.worldToLocal(eye.copy(camera.position));
-      for (let i = 0; i < ROAD.poles; i++) {
-        const { x, span } = polePosition(i, offset);
-        // Les jalons grandissent en entrant dans le cadre et rétrécissent en sortant : aucun saut visible.
-        let grow = THREE.MathUtils.smoothstep(ROAD.length / 2 - Math.abs(x), 0, 14);
-        position.set(x, 0, ROAD.rightEdgeZ - 0.9);
-        // Jamais de jalon géant au premier plan : il s’efface quand la caméra s’en approche.
-        if (camera) grow *= THREE.MathUtils.smoothstep(eye.distanceTo(position), 5, 9);
-        scale.set(1, Math.max(grow, 0.001), 1);
-        poles.setMatrixAt(i, matrix.compose(position, rotation, scale));
-      }
-      poles.instanceMatrix.needsUpdate = true;
     },
-    dispose() { surface.geometry.dispose(); material.dispose(); poleGeometry.dispose(); poleMaterial.dispose(); },
+    dispose() { surface.geometry.dispose(); material.dispose(); },
   };
 }

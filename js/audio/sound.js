@@ -1,5 +1,5 @@
 // Ohm Sweet Ohm — son procédural : moteur, récupération, roulement, recharge, contacteurs.
-// 2026-12-01 ≈23:35 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2.
+// 2026-12-01 ≈21:45 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2.
 //
 // Tout est synthétisé avec l’API Web Audio : aucun fichier son. Le son est coupé par défaut ;
 // le visiteur l’active avec le bouton haut-parleur (choix mémorisé). Le contexte audio n’est

@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { ENERGY_SEGMENTS, ENERGY_ROUTES, CURRENT_KINDS, MODULE_LANES, LANE_Y, segmentById, advanceAlong } from '../data/energy-routes.js?v=20260930-2';
 import { ELECTRIC_VEHICLE_LAYOUT as VEHICLE } from '../data/vehicle-layout.js';
+import { stopCopy } from '../i18n/content.js';
 
 // 2026-09-22 ≈23:25 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Opus 5.5.
 // 2026-09-30 ≈10:40 (Europe/Zurich) — Codex — OpenAI : légende protégée et placement borné des repères.
 // 2026-09-30 (Europe/Zurich) — Codex — OpenAI : transfert nul immédiatement immobile ; cadence intégrée selon la puissance réelle.
 // 2026-09-30 (Europe/Zurich) — Codex — OpenAI : luminosité lisible à faible puissance, séparée de la cadence physique du flux.
+// 2026-12-01 ≈21:55 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 : étapes numérotées dans la langue du visiteur.
 // « Mode Courant » : conduits lumineux, comètes d’énergie, cellules qui se remplissent,
 // pertes en chaleur et étapes numérotées. Tout est procédural : aucun fichier ajouté.
 
@@ -332,7 +334,8 @@ export function createEnergyCurrent({ host = null } = {}) {
     if (!labels.has(key)) {
       const el = document.createElement('div'); el.className = 'energy-label';
       el.style.setProperty('--kind', `#${new THREE.Color(CURRENT_KINDS[stop.kind].color).getHexString()}`);
-      el.innerHTML = `<b>${index + 1}</b><span>${stop.label}<small>${stop.detail}</small></span>${stop.produces ? '<em hidden>ϟ production</em>' : ''}`;
+      const words = stopCopy(route, stop);
+      el.innerHTML = `<b>${index + 1}</b><span>${words.label}<small>${words.detail}</small></span>${stop.produces ? '<em hidden>ϟ production</em>' : ''}`;
       labelLayer.append(el); labels.set(key, { el, stop });
     }
     return labels.get(key);

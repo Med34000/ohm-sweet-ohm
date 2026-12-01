@@ -1,5 +1,5 @@
 // Ohm Sweet Ohm — langues de l’interface : français (référence) et anglais.
-// 2026-12-01 ≈22:30 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2.
+// 2026-12-01 ≈21:35 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2.
 //
 // Le français reste écrit dans index.html et dans les modules de données : c’est la référence,
 // celle que vérifient les tests. Ce module choisit la langue, traduit les clés et applique les

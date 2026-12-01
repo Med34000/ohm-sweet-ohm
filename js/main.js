@@ -1,14 +1,15 @@
 // 2026-09-30 ≈19:15 (Europe/Zurich) — Codex — OpenAI.
 // Découverte progressive, chargeur ouvert et vue Courant accessible en recharge.
-// 2026-12-01 ≈23:20 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2.
+// 2026-12-01 ≈21:45 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2.
 // Mission « Le col de l’Ohm », bilan d’énergie en direct, clavier, son, langues et liens directs.
-import { TECHNICAL_PARTS, LESSONS } from './data/technical-lessons.js?v=20260930-6';
+import { TECHNICAL_PARTS, LESSONS as LESSONS_FR } from './data/technical-lessons.js?v=20260930-6';
 import { createVehicleState, advanceVehicle, getEnergyTransfer, CONFIG } from './simulation/vehicle.js?v=20260930-5';
 import { createDirector, STORY_STEPS } from './story.js?v=20260930-4';
 import { createRoute, createTripState, advanceTrip, routeAt, summarizeLedger } from './simulation/route.js';
 import { missionResult, betterResult, stepPedal, formatDuration } from './mission.js';
 import { createMissionUI } from './mission-ui.js';
 import { t, lang, fixed, formatNumber, applyDocument, setLanguage } from './i18n/index.js';
+import { localizeModes, localizeParts, localizeLessons, localizeQuestions, storyCopy, pieceLabel } from './i18n/content.js';
 import { createSound } from './audio/sound.js';
 
 const $ = id => document.getElementById(id);
@@ -25,12 +26,12 @@ let missionOutcome = null, summitAnnounced = false;
 const BEST_KEY = 'oso-col-best';
 function readBest() { try { return JSON.parse(localStorage.getItem(BEST_KEY)); } catch { return null; } }
 function writeBest(best) { try { localStorage.setItem(BEST_KEY, JSON.stringify(best)); } catch { /* stockage indisponible : sans conséquence */ } }
-const modeCopy = {
+const modeCopy = localizeModes({
   charge: { kicker: '01 / STOCKER L’ÉNERGIE', title: 'Un câble.<br><em>Tout commence.</em>', copy: 'Branche la voiture. L’électricité arrive par la prise et la batterie garde cette énergie pour plus tard. Les roues restent à l’arrêt.', action: 'Découvrir la batterie', part: 'battery', route: ['Prise · AC', 'Chargeur', 'Batterie · DC'] },
   drive: { kicker: '02 / CRÉER LE MOUVEMENT', title: 'De l’énergie.<br><em>Au mouvement.</em>', copy: 'Appuie sur l’accélérateur. La batterie alimente le moteur, qui transforme l’électricité en rotation. Les engrenages entraînent les roues.', action: 'Entrer dans le moteur', part: 'motor', route: ['Batterie', 'Onduleur', 'Moteur', 'Roues'] },
   regen: { kicker: '03 / RÉCUPÉRER AU FREINAGE', title: 'Ralentir.<br><em>Et récupérer.</em>', copy: 'Les roues entraînent maintenant le moteur. Il devient générateur et renvoie une partie de l’énergie du mouvement vers la batterie.', action: 'Comprendre ce retour', part: 'motor', route: ['Roues', 'Moteur', 'Onduleur', 'Batterie'] },
-};
-const PARTS = {
+});
+let PARTS = {
   chargePort: { name: 'La prise de charge', label: 'Prise', simple: 'C’est la porte d’entrée de l’électricité. Un câble la relie à une source extérieure pour recharger la batterie.', diagram: ['Électricité', 'Conversion', 'Batterie'], technical: '<p><strong>Recharge AC.</strong> Le réseau fournit du courant alternatif. Le chargeur embarqué le convertit en courant continu pour la batterie.</p><p><strong>Recharge DC.</strong> Lors d’une recharge rapide, cette conversion a lieu dans la borne.</p><p class="tech-note">La recharge AC représentée passe par le chargeur embarqué ; la recharge rapide DC utilise une conversion dans la borne.</p>' },
   battery: { name: 'La batterie', label: 'Batterie', simple: 'La réserve d’énergie de la voiture. Elle se recharge, puis alimente le moteur quand tu roules.', diagram: ['Recharger', 'Stocker', 'Alimenter'], technical: '<p><strong>Des cellules, puis un pack.</strong> L’énergie est stockée sous forme chimique dans des cellules. Leurs associations permettent d’obtenir la tension et la capacité nécessaires.</p><p><strong>Le BMS veille.</strong> L’électronique surveille notamment tension, température et niveau de charge. Le système thermique maintient une plage de fonctionnement adaptée.</p><p class="tech-note">Batterie de 60 kWh et recharge de 11 kW : paramètres illustratifs. La scène de recharge est accélérée 120 fois. En vue ouverte, les cellules sont agrandies pour être lisibles ; leur forme et leur nombre sont schématiques.</p>' },
   inverter: { name: 'L’onduleur', label: 'Onduleur', simple: 'Le chef d’orchestre du moteur. Il transforme et dose le courant fourni par la batterie pour commander la rotation.', diagram: ['Courant continu', 'Onduleur', 'Courants alternatifs'], technical: '<p><strong>Du continu à l’alternatif.</strong> Des composants de puissance commutent rapidement pour piloter les courants dans les bobines du moteur.</p><p><strong>Un champ qui tourne.</strong> Les courants décalés dans les bobines créent un champ magnétique tournant. Leur pilotage permet de contrôler le couple.</p><p><strong>Au freinage.</strong> La conversion permet le retour de l’énergie électrique produite par le moteur vers la batterie.</p>' },
@@ -39,19 +40,21 @@ const PARTS = {
 };
 Object.assign(PARTS, TECHNICAL_PARTS);
 PARTS.wheel = { name: 'Les roues', label: 'Roues', simple: 'Les pneus transmettent les efforts à la route. Dans cette maquette à propulsion arrière, le moteur entraîne les roues arrière par la transmission.', diagram: ['Moteur', 'Transmission', 'Roues arrière'], technical: '<p><strong>Un repère fixe.</strong> Avant et arrière désignent la position dans la voiture, même lorsque tu tournes la vue. Gauche et droite se lisent depuis le siège du conducteur.</p><p>Le moteur et le réducteur de cette maquette entraînent l’essieu arrière. Les roues avant roulent avec le déplacement du véhicule.</p>' };
+PARTS = localizeParts(PARTS);
+const LESSONS = localizeLessons(LESSONS_FR);
 const aliases = { 'charge-port': 'chargePort', charge: 'chargePort', stator: 'motor', rotor: 'motor', shaft: 'motor', differential: 'reduction', brakes: 'wheel', axle: 'reduction', 'hv-bus': 'hv', subframe: 'reduction' };
-const QUESTIONS = [
+const QUESTIONS = localizeQuestions([
   { text: 'Tu branches la voiture. Où va l’énergie ?', options: ['Directement dans les roues', 'Dans la batterie, pour être stockée', 'Dans le moteur pour le faire tourner'], correct: 1, explanation: 'La batterie stocke l’énergie reçue. Le moteur et les roues restent immobiles pendant la recharge.' },
   { text: 'Qu’est-ce qui fait tourner le moteur ?', options: ['La chaleur de la batterie', 'La pression de l’électricité', 'L’interaction de champs magnétiques'], correct: 2, explanation: 'Les courants dans les bobines créent un champ magnétique tournant. Son interaction avec le rotor produit la rotation.' },
   { text: 'Au freinage, d’où vient l’énergie récupérée ?', options: ['Du mouvement que la voiture avait déjà', 'D’une nouvelle énergie créée par le moteur', 'Du câble de recharge'], correct: 0, explanation: 'Le moteur devenu générateur récupère une partie de l’énergie du mouvement. La voiture ralentit ; aucune énergie nouvelle n’est créée.' },
-];
+]);
 function announce(text) { $('announcement').textContent = text; }
 function setStory(initial = false) {
   const copy = modeCopy[state.mode];
   $('story-kicker').textContent = copy.kicker;
-  $('story-title').innerHTML = initial ? 'Et si ralentir<br><em>rechargeait la batterie&nbsp;?</em>' : state.screen === 'parts' ? 'Sous la carrosserie.<br><em>L’essentiel.</em>' : copy.title;
-  $('story-copy').textContent = initial ? 'Ouvre la voiture. Suis l’énergie, puis découvre comment le moteur devient générateur.' : state.screen === 'parts' ? 'Batterie, moteur, BMS, haute tension. Choisis un organe, ouvre-le et découvre son rôle pas à pas.' : copy.copy;
-  $('story-action').innerHTML = `${initial ? 'Révéler l’énergie' : copy.action} <span aria-hidden="true">↗</span>`;
+  $('story-title').innerHTML = initial ? t('home.title') : state.screen === 'parts' ? t('parts.title') : copy.title;
+  $('story-copy').textContent = initial ? t('home.copy') : state.screen === 'parts' ? t('parts.copy') : copy.copy;
+  $('story-action').innerHTML = `${initial ? t('home.action') : copy.action} <span aria-hidden="true">↗</span>`;
 }
 function renderRoute() {
   const mode = getEnergyTransfer(vehicle, state).route;
@@ -61,7 +64,7 @@ function renderRoute() {
     const text = document.createElement('span'); text.textContent = name; text.className = 'active';
     if (!index) return [text]; const arrow = document.createElement('i'); arrow.textContent = '→'; arrow.setAttribute('aria-hidden', 'true'); return [arrow, text];
   }));
-  $('energy-route').setAttribute('aria-label', `Trajet de l’énergie : ${modeCopy[mode].route.join(', puis ')}`);
+  $('energy-route').setAttribute('aria-label', t('route.aria', { path: modeCopy[mode].route.join(t('route.then')) }));
 }
 function closeViewMenu() { if ($('view-menu')) $('view-menu').open = false; }
 function syncButtons() {
@@ -69,21 +72,21 @@ function syncButtons() {
   document.querySelectorAll('[data-mode]').forEach(button => { if (button.tagName !== 'BUTTON') return; const active = button.dataset.mode === state.mode; button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active)); });
   document.querySelectorAll('[data-screen]').forEach(button => { if (button.tagName !== 'BUTTON') return; const active = button.dataset.screen === state.screen; button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active)); });
   ['charge', 'drive', 'regen'].forEach(mode => { $(`${mode}-interaction`).hidden = mode !== state.mode; });
-  $('plug-label').textContent = state.connected ? 'Débrancher' : 'Brancher le câble';
+  $('plug-label').textContent = t(state.connected ? 'plug.off' : 'plug.on');
   $('plug-toggle').classList.toggle('connected', state.connected); $('plug-toggle').setAttribute('aria-pressed', String(state.connected));
   $('xray-toggle').setAttribute('aria-pressed', String(state.xray));
   $('pause-toggle').setAttribute('aria-pressed', String(!state.running));
-  $('study-pause').textContent = state.running ? 'Ⅱ Figer les flux' : '▶ Reprendre les flux'; $('study-pause').setAttribute('aria-pressed', String(!state.running));
-  $('pause-toggle').textContent = state.running ? 'Ⅱ' : '▶'; $('pause-toggle').setAttribute('aria-label', state.running ? 'Mettre en pause' : 'Reprendre l’animation');
+  $('study-pause').textContent = t(state.running ? 'study.freeze' : 'study.resume'); $('study-pause').setAttribute('aria-pressed', String(!state.running));
+  $('pause-toggle').textContent = state.running ? 'Ⅱ' : '▶'; $('pause-toggle').setAttribute('aria-label', t(state.running ? 'pause.on' : 'pause.off'));
   $('parts-list').hidden = state.screen !== 'parts'; $('challenge').hidden = state.screen !== 'challenge';
-  $('simulation-note').textContent = state.mode === 'charge' && state.connected ? 'Recharge accélérée ×120 · paramètres illustratifs' : 'Simulation pédagogique · valeurs illustratives';
+  $('simulation-note').textContent = t(state.mode === 'charge' && state.connected ? 'note.charging' : 'note.simulation');
   $('app').classList.toggle('show-labels', state.labels);
   $('app').classList.toggle('is-exploded', state.explosion > .1);
   $('app').classList.toggle('is-technical-overview', state.explosion > .55 && !state.part);
   $('overview-caption').hidden = state.explosion <= .55 || Boolean(state.part);
-  $('piece-count').textContent = state.explosion > .55 ? 'Positions illustratives' : 'Le parcours de l’énergie';
+  $('piece-count').textContent = t(state.explosion > .55 ? 'assembly.illustrative' : 'assembly.path');
   $('explode').value = Math.round(state.explosion * 100);
-  $('explode-value').value = `${Math.round(state.explosion * 100)} %`;
+  $('explode-value').value = percent(Math.round(state.explosion * 100));
   $('labels-toggle').setAttribute('aria-pressed', String(state.labels));
   const currentVisible = state.current && !state.part && state.explosion < .5 && state.screen !== 'challenge';
   $('current-toggle').setAttribute('aria-pressed', String(state.current));
@@ -112,14 +115,14 @@ function selectPart(rawKey, detail = null) {
   if (state.screen === 'challenge') { state.screen = 'parts'; syncButtons(); }
   state.part = key; state.inside = key === 'bms'; state.piece = detail?.id || null;
   state.explosion = 0; stage?.setExplosion(0); syncButtons(); state.lesson = 0; state.opening = 1;
-  $('study-panel').hidden = true; $('study-open').value = 100; $('study-open-value').value = '100 %';
+  $('study-panel').hidden = true; $('study-open').value = 100; $('study-open-value').value = percent(100);
   const part = PARTS[key];
-  $('detail-title').textContent = detail?.label || part.name; $('detail-simple').textContent = part.simple;
-  $('detail-kicker').textContent = 'REGARDER, PUIS COMPRENDRE';
+  $('detail-title').textContent = detail?.label ? pieceLabel(detail.label) : part.name; $('detail-simple').textContent = part.simple;
+  $('detail-kicker').textContent = t('detail.kicker');
   $('technical-copy').innerHTML = part.technical; $('technical-copy').hidden = true;
-  $('technical-toggle').setAttribute('aria-expanded', 'false'); $('technical-toggle').textContent = 'Aller plus loin +';
+  $('technical-toggle').setAttribute('aria-expanded', 'false'); $('technical-toggle').textContent = t('detail.more');
   $('inside-toggle').hidden = !['battery', 'bms', 'motor', 'reduction', 'inverter', 'charger', 'hv', 'wheel'].includes(key);
-  $('inside-toggle').textContent = state.inside ? 'Revenir à la voiture ↙' : insideButton(key);
+  $('inside-toggle').textContent = state.inside ? t('inside.back') : insideButton(key);
   renderStudy();
   $('inside-toggle').setAttribute('aria-pressed', String(state.inside));
   $('component-diagram').replaceChildren(...part.diagram.flatMap((text, i) => { const span = document.createElement('span'); span.textContent = text; if (!i) return [span]; const arrow = document.createElement('i'); arrow.textContent = '→'; return [arrow, span]; }));
@@ -166,12 +169,12 @@ function setCurrent(on, automatic = false) {
     if (state.explosion > .5) setExplosion(state.mode === 'charge' ? 0 : .45);
   }
   stage?.setCurrent(on); syncButtons();
-  announce(on ? `${automatic ? 'Mode Courant activé. ' : ''}La carrosserie devient transparente : suis les étapes numérotées de l’énergie.` : 'Mode Courant désactivé.');
+  announce(on ? `${automatic ? t('current.on.auto') : ''}${t('current.on')}` : t('current.off'));
 }
 const CURRENT_STATUS = {
-  charge: flow => !state.connected ? ['Câble débranché', 'Aucun courant ne circule. Branche la voiture.'] : vehicle.soc >= 1 ? ['Batterie pleine', 'Le transfert s’arrête, le câble reste branché.'] : !flow.charging ? ['Prête à charger', 'Lance l’animation pour suivre l’énergie.'] : [`${formatKW(flow.powerKW)} entrent`, 'Borne → prise → chargeur AC→DC → cellules.'],
-  drive: flow => flow.recovering ? [`${formatKW(-flow.powerKW)} produits`, 'Pied levé : le moteur devient générateur et recharge la batterie.'] : flow.tractionActive ? [`${formatKW(flow.powerKW)} sortent`, 'Batterie → onduleur → moteur → roues arrière.'] : vehicle.speed > 0.01 ? [vehicle.soc >= 1 ? 'Batterie pleine' : 'Roue libre', vehicle.soc >= 1 ? 'Plus de place pour stocker : la voiture roule sur son élan.' : 'Aucun transfert : la voiture roule sur son élan.'] : ['Prête', 'Appuie sur l’accélérateur pour lancer le courant.'],
-  regen: flow => flow.recovering ? [`${formatKW(-flow.powerKW)} produits`, 'Le moteur devient générateur : la batterie se recharge.'] : vehicle.speed > 0.01 ? ['Aucune récupération', vehicle.soc >= 1 ? 'Batterie pleine : plus de place pour stocker.' : 'Augmente le freinage.'] : ['À l’arrêt', 'Sans mouvement, il n’y a rien à récupérer.'],
+  charge: flow => !state.connected ? [t('status.unplugged'), t('status.unplugged.copy')] : vehicle.soc >= 1 ? [t('status.full'), t('status.full.copy')] : !flow.charging ? [t('status.ready.charge'), t('status.ready.charge.copy')] : [t('status.in', { power: formatKW(flow.powerKW) }), t('status.in.copy')],
+  drive: flow => flow.recovering ? [t('status.produced', { power: formatKW(-flow.powerKW) }), t('status.lift.copy')] : flow.tractionActive ? [t('status.out', { power: formatKW(flow.powerKW) }), t('status.out.copy')] : vehicle.speed > 0.01 ? [t(vehicle.soc >= 1 ? 'status.full' : 'status.coast'), t(vehicle.soc >= 1 ? 'status.coast.full.copy' : 'status.coast.copy')] : [t('status.ready'), t('status.ready.copy')],
+  regen: flow => flow.recovering ? [t('status.produced', { power: formatKW(-flow.powerKW) }), t('status.regen.copy')] : vehicle.speed > 0.01 ? [t('status.noregen'), t(vehicle.soc >= 1 ? 'status.noregen.full.copy' : 'status.noregen.copy')] : [t('status.stopped'), t('status.stopped.copy')],
 };
 // ---- Histoire : scénario guidé (voir js/story.js) ----
 function applyStoryStep(step, index, info = {}) {
@@ -184,7 +187,7 @@ function applyStoryStep(step, index, info = {}) {
   if (Math.abs(state.explosion - wantExplosion) > .01) setExplosion(wantExplosion);
   state.labels = wantExplosion > .55;
   state.connected = step.connected;
-  state.throttle = step.throttle; $('pedal').value = Math.round(step.throttle * 100); $('pedal-value').value = `${Math.round(step.throttle * 100)} %`;
+  state.throttle = step.throttle; $('pedal').value = Math.round(step.throttle * 100); $('pedal-value').value = percent(Math.round(step.throttle * 100));
   setCurrent(step.current, true);
   stage?.setCamera(step.camera);
   if (step.focus) {
@@ -193,7 +196,7 @@ function applyStoryStep(step, index, info = {}) {
   }
   storyMotorFocus = step.focus === 'motor' ? step.studyFocus : null;
   const card = $('story-card'); card.classList.remove('swap'); void card.offsetWidth; card.classList.add('swap');
-  $('sv-kicker').textContent = step.kicker; $('sv-title').textContent = step.title; $('sv-text').textContent = step.text;
+  const words = storyCopy(step); $('sv-kicker').textContent = words.kicker; $('sv-title').textContent = words.title; $('sv-text').textContent = words.text;
   const next = STORY_STEPS[index + 1];
   document.querySelectorAll('#story-progress i').forEach((segment, i) => {
     segment.classList.toggle('done', i < index); segment.classList.toggle('on', i === index);
@@ -204,7 +207,7 @@ function applyStoryStep(step, index, info = {}) {
   $('app').classList.toggle('story-nohud', step.hud === false);
   $('story-end').hidden = !step.final; $('story-skip').hidden = Boolean(step.final);
   if (step.final) $('story-explore').focus({ preventScroll: true });
-  announce(`${step.title} ${step.text}`);
+  announce(`${words.title} ${words.text}`);
   syncButtons();
 }
 // Mode clip (?story=clip&from=5&to=8) : interface épurée pour enregistrer l’écran, sur un ou plusieurs chapitres.
@@ -219,7 +222,7 @@ function startStory() {
   if (!stage) return;
   closeViewMenu();
   $('story-pause').textContent = 'Ⅱ'; $('story-overlay').classList.remove('paused'); $('story-card').classList.remove('clip-out');
-  $('story-pause').setAttribute('aria-label', 'Mettre l’histoire en pause'); $('story-pause').setAttribute('aria-pressed', 'false');
+  $('story-pause').setAttribute('aria-label', t('story.pause')); $('story-pause').setAttribute('aria-pressed', 'false');
   try { sessionStorage.setItem('elan-story-seen', '1'); } catch { /* stockage indisponible : sans conséquence */ }
   closePart(); state.story = true; state.running = true; state.screen = 'lab'; state.labels = false; state.xray = false;
   vehicle = createVehicleState(); state.mode = 'drive'; // force la remise à zéro par setMode('charge') à l’étape 1
@@ -232,7 +235,7 @@ function startStory() {
 function endStory() {
   director.stop(); state.story = false; stage?.setFraming(1); stage?.setBackdrop(false);
   $('app').classList.remove('story-mode', 'story-focus', 'story-final', 'story-nohud', 'clip'); $('story-overlay').hidden = true; $('story-overlay').classList.remove('paused'); $('story-pause').textContent = 'Ⅱ';
-  state.throttle = 0; $('pedal').value = 0; $('pedal-value').value = '0 %';
+  state.throttle = 0; $('pedal').value = 0; $('pedal-value').value = percent(0);
   vehicle = createVehicleState(); state.connected = false;
   setCurrent(false); state.currentAuto = false;
   setExplosion(0); state.labels = false;
@@ -242,7 +245,8 @@ function endStory() {
 // ---- Mission « Le col de l’Ohm » : présentation, conduite, résultat (calculs dans js/mission.js) ----
 function frameMission() { stage?.setRoad({ mission: true, insets: missionUI.insets() }); }
 function openMission() {
-  if (!stage || state.mission) return;
+  if (state.mission) return;
+  if (!stage) { announce(t('loader.error.announce')); return; }
   if (state.story) endStory();
   closeViewMenu(); closePart();
   state.mission = true; state.missionPhase = 'brief'; state.running = true; state.screen = 'lab'; state.labels = false; state.xray = false;
@@ -282,7 +286,7 @@ function endMission(focus = true) {
   state.mission = false; state.missionPhase = null; state.running = !reducedMotion;
   $('app').classList.remove('mission-mode'); delete $('app').dataset.mission; $('mission-overlay').hidden = true;
   stage?.setRoad({ mission: false, grade: 0, insets: null }); stage?.setBackdrop(false);
-  state.throttle = 0; $('pedal').value = 0; $('pedal-value').value = '0 %';
+  state.throttle = 0; $('pedal').value = 0; $('pedal-value').value = percent(0);
   vehicle = createVehicleState(); state.connected = false;
   setCurrent(false); state.currentAuto = false;
   setExplosion(0); state.labels = false;
@@ -336,16 +340,16 @@ $('story-progress').addEventListener('click', event => {
 });
 $('story-pause').addEventListener('click', () => {
   state.running = !state.running; $('story-pause').textContent = state.running ? 'Ⅱ' : '▶';
-  $('story-pause').setAttribute('aria-pressed', String(!state.running)); $('story-pause').setAttribute('aria-label', state.running ? 'Mettre l’histoire en pause' : 'Reprendre l’histoire');
+  $('story-pause').setAttribute('aria-pressed', String(!state.running)); $('story-pause').setAttribute('aria-label', t(state.running ? 'story.pause' : 'story.resume'));
   $('story-overlay').classList.toggle('paused', !state.running); syncButtons();
 });
 function updateStoryHud() {
   const flow = getEnergyTransfer(vehicle, state);
-  const watts = flow.recovering ? 'RETOUR VERS LA BATTERIE' : flow.charging ? 'ENTRE DANS LA BATTERIE' : flow.tractionActive ? 'SORT DE LA BATTERIE' : 'PUISSANCE';
+  const watts = t(flow.recovering ? 'mission.hud.power.regen' : flow.charging ? 'hud.power.charge' : flow.tractionActive ? 'mission.hud.power.drive' : 'mission.hud.power');
   $('hud-kw-label').textContent = watts;
-  $('hud-kw').textContent = Math.abs(flow.powerKW).toLocaleString('fr-CH', { maximumFractionDigits: Math.abs(flow.powerKW) < 20 ? 1 : 0 });
+  $('hud-kw').textContent = formatNumber(Math.abs(flow.powerKW), { maximumFractionDigits: Math.abs(flow.powerKW) < 20 ? 1 : 0 });
   $('hud-speed').textContent = Math.round(vehicle.speed * 3.6);
-  $('hud-soc').textContent = (vehicle.soc * 100).toLocaleString('fr-CH', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  $('hud-soc').textContent = fixed(vehicle.soc * 100, 1);
   $('story-hud').classList.toggle('producing', flow.recovering);
 }
 $('story-play').addEventListener('click', startStory);
@@ -365,27 +369,28 @@ function renderLedger() {
   $('ledger-share').textContent = t('ledger.share', { share }); $('ledger-share').hidden = summary.recoveredKWh <= 0;
   $('energy-ledger').setAttribute('aria-label', t('ledger.aria', { consumed: fixed(summary.consumedKWh, 2), recovered: fixed(summary.recoveredKWh, 2), share }));
 }
-function formatKW(value) { return value > 0 && value < .05 ? '< 0,1 kW' : `${Math.max(0, value).toLocaleString('fr-CH', { maximumFractionDigits: value < 20 ? 1 : 0 })} kW`; }
+function formatKW(value) { return value > 0 && value < .05 ? `< ${fixed(0.1, 1)} kW` : `${formatNumber(Math.max(0, value), { maximumFractionDigits: value < 20 ? 1 : 0 })} kW`; }
+function percent(value) { return t('unit.percent', { value }); }
 function markDiscovered(mode) {
   if (state.discovered.has(mode)) return;
   state.discovered.add(mode);
   ['charge', 'drive', 'regen'].forEach((key, index) => { document.querySelectorAll('.discovery-track i')[index].classList.toggle('done', state.discovered.has(key)); document.querySelector(`button.scenario[data-mode="${key}"] .scenario-check`).textContent = state.discovered.has(key) ? '✓' : ''; });
-  $('discovery-copy').textContent = state.discovered.size === 3 ? 'Tu as suivi toute l’histoire de l’énergie.' : `${state.discovered.size} geste${state.discovered.size > 1 ? 's' : ''} découvert${state.discovered.size > 1 ? 's' : ''} sur 3`;
+  $('discovery-copy').textContent = state.discovered.size === 3 ? t('discovery.done') : t(state.discovered.size > 1 ? 'discovery.many' : 'discovery.one', { count: state.discovered.size });
 }
 function renderQuestion() {
   const question = QUESTIONS[state.quizIndex]; $('challenge-answers').replaceChildren(); $('challenge-next').hidden = true; $('challenge-feedback').textContent = '';
   if (!question) {
-    $('challenge-progress').textContent = 'LE TRAJET EST BOUCLÉ'; $('challenge-title').textContent = state.quizScore === 3 ? '3 sur 3. Le courant passe !' : `${state.quizScore} sur 3. Encore un petit tour ?`;
-    $('challenge-feedback').textContent = 'La batterie stocke, le moteur transforme, les roues avancent. Au freinage, une partie du mouvement peut retourner vers la batterie.';
-    $('challenge-next').hidden = false; $('challenge-next').textContent = 'Retourner jouer ↗'; return;
+    $('challenge-progress').textContent = t('quiz.done'); $('challenge-title').textContent = state.quizScore === 3 ? t('quiz.perfect') : t('quiz.score', { score: state.quizScore });
+    $('challenge-feedback').textContent = t('quiz.summary');
+    $('challenge-next').hidden = false; $('challenge-next').textContent = t('quiz.back'); return;
   }
-  state.answered = false; $('challenge-progress').textContent = `LE PETIT DÉFI · ${state.quizIndex + 1} / 3`; $('challenge-title').textContent = question.text;
+  state.answered = false; $('challenge-progress').textContent = t('quiz.progress', { index: state.quizIndex + 1 }); $('challenge-title').textContent = question.text;
   question.options.forEach((text, index) => { const button = document.createElement('button'); button.textContent = text; button.addEventListener('click', () => {
     if (state.answered) return; state.answered = true;
     if (index === question.correct) state.quizScore++;
     [...$('challenge-answers').children].forEach((item, position) => { item.disabled = true; item.classList.toggle('correct', position === question.correct); item.classList.toggle('wrong', position === index && index !== question.correct); });
-    $('challenge-feedback').textContent = `${index === question.correct ? 'Bien vu. ' : 'Presque ! '}${question.explanation}`;
-    $('challenge-next').hidden = false; $('challenge-next').textContent = state.quizIndex === 2 ? 'Voir mon résultat →' : 'La suite →'; $('challenge-next').focus();
+    $('challenge-feedback').textContent = `${t(index === question.correct ? 'quiz.right' : 'quiz.wrong')}${question.explanation}`;
+    $('challenge-next').hidden = false; $('challenge-next').textContent = t(state.quizIndex === 2 ? 'quiz.result' : 'quiz.next'); $('challenge-next').focus();
   }); $('challenge-answers').append(button); });
 }
 Object.entries(PARTS).sort(([a], [b]) => { const order = ['battery', 'motor', 'bms', 'hv', 'inverter', 'charger', 'chargePort', 'reduction']; return (order.includes(a) ? order.indexOf(a) : 20) - (order.includes(b) ? order.indexOf(b) : 20); }).forEach(([key, part]) => { const button = document.createElement('button'); button.dataset.part = key; button.textContent = part.label; button.setAttribute('aria-label', part.label); button.addEventListener('click', () => selectPart(key)); $('parts-list').append(button); });
@@ -400,7 +405,7 @@ $('home').addEventListener('click', event => { event.preventDefault(); if (state
 $('story-action').addEventListener('click', () => {
   if (state.explosion < .05 && !state.connected) {
     setExplosion(.45); setCurrent(true); setStory();
-    announce('La chaîne électrique apparaît. Branche la voiture, accélère ou lève le pied pour suivre l’énergie.');
+    announce(t('home.revealed'));
   } else selectPart(modeCopy[state.mode].part);
 });
 $('plug-toggle').addEventListener('click', () => {
@@ -410,12 +415,12 @@ $('plug-toggle').addEventListener('click', () => {
   if (state.connected) setCurrent(true, true);
   sound.cue('contactor');
   setStory(); syncButtons();
-  announce(state.connected ? state.running ? 'Voiture branchée. L’énergie va de la borne à la batterie.' : 'Voiture branchée. Reprends l’animation pour suivre la recharge.' : 'Voiture débranchée. La recharge s’arrête.');
+  announce(t(state.connected ? state.running ? 'plug.announce.on' : 'plug.announce.paused' : 'plug.announce.off'));
 });
-$('pedal').addEventListener('input', event => { state.throttle = Number(event.target.value) / 100; $('pedal-value').value = `${event.target.value} %`; });
-$('regen').addEventListener('input', event => { state.regen = Number(event.target.value) / 100; $('regen-value').value = `${event.target.value} %`; });
+$('pedal').addEventListener('input', event => { state.throttle = Number(event.target.value) / 100; $('pedal-value').value = percent(event.target.value); });
+$('regen').addEventListener('input', event => { state.regen = Number(event.target.value) / 100; $('regen-value').value = percent(event.target.value); });
 $('drive-again').addEventListener('click', () => { setMode('drive'); $('pedal').focus(); });
-$('pause-toggle').addEventListener('click', () => { state.running = !state.running; syncButtons(); announce(state.running ? 'Animation reprise.' : 'Animation en pause. Tu peux toujours tourner autour de la voiture.'); });
+$('pause-toggle').addEventListener('click', () => { state.running = !state.running; syncButtons(); announce(t(state.running ? 'pause.announce.off' : 'pause.announce.on')); });
 $('xray-toggle').addEventListener('click', () => { state.xray = !state.xray; if (state.part) closePart(); else stage?.setView({ component: null, opened: false, xray: state.xray, frame: false }); syncButtons(); });
 $('reset-view').addEventListener('click', () => { closePart(); stage?.reset(); });
 $('detail-close').addEventListener('click', () => closePart(true));
@@ -425,7 +430,7 @@ document.querySelectorAll('[data-paint]').forEach(button => button.addEventListe
   announce(button.getAttribute('aria-label'));
 }));
 function insideButton(key) {
-  return ({ wheel: 'Isoler les roues ↗', bms: 'Observer le BMS ↗', battery: 'Ouvrir la batterie ↗', motor: 'Éclater le moteur ↗', reduction: 'Ouvrir les engrenages ↗', inverter: 'Ouvrir l’onduleur ↗', charger: 'Ouvrir le chargeur ↗', hv: 'Suivre les câbles ↗' }[key] || 'Observer ↗');
+  return t(['wheel', 'bms', 'battery', 'motor', 'reduction', 'inverter', 'charger', 'hv'].includes(key) ? `inside.${key}` : 'inside.default');
 }
 function renderStudy() {
   const lessons = LESSONS[state.part];
@@ -433,18 +438,18 @@ function renderStudy() {
   $('app').classList.toggle('has-study', Boolean(state.inside && lessons)); $('app').dataset.study = state.inside && lessons ? state.part : '';
   $('app').classList.toggle('motor-lab', state.inside && state.part === 'motor');
   stage?.setBackdrop(state.story || state.mission || Boolean(state.inside && lessons));
-  if (state.part === 'motor') $('detail-title').textContent = state.inside ? 'Le moteur' : PARTS.motor.name;
+  if (state.part === 'motor') $('detail-title').textContent = state.inside ? t('study.motor') : PARTS.motor.name;
   const expanded = !$('technical-copy').hidden;
-  $('technical-toggle').textContent = state.inside ? expanded ? 'Détails −' : 'Détails +' : expanded ? 'Revenir à l’essentiel −' : 'Aller plus loin +';
-  $('technical-toggle').setAttribute('aria-label', expanded ? 'Revenir à l’essentiel' : 'Aller plus loin');
+  $('technical-toggle').textContent = t(state.inside ? expanded ? 'detail.details.less' : 'detail.details.more' : expanded ? 'detail.less' : 'detail.more');
+  $('technical-toggle').setAttribute('aria-label', t(expanded ? 'detail.less.aria' : 'detail.more.aria'));
   $('motor-demo').hidden = state.part !== 'motor'; $('study-pause').hidden = ['motor', 'bms'].includes(state.part);
   $('motor-demo').setAttribute('aria-pressed', String(state.demo && state.running));
-  $('motor-demo').textContent = state.demo && state.running ? 'Ⅱ Immobiliser la démonstration' : '▶ Animer la démonstration';
+  $('motor-demo').textContent = t(state.demo && state.running ? 'study.demo.stop' : 'study.demo.play');
   if (!lessons) return;
   const lesson = lessons[state.lesson] || lessons[0];
   const caption = $('motor-stage-caption');
   if (caption && state.part === 'motor') {
-    caption.textContent = ({ stator: 'Les bobines restent fixes. Les trois courants varient.', field: 'Le champ tourne. Il entraîne le rotor sans contact.', rotor: 'Le rotor entraîne l’arbre, puis la transmission.', generator: 'Même rotation. L’énergie repart vers la batterie.' })[lesson.id] || '';
+    caption.textContent = ['stator', 'field', 'rotor', 'generator'].includes(lesson.id) ? t(`motor.caption.${lesson.id}`) : '';
     $('app').dataset.motorFocus = lesson.id;
   }
   $('study-steps').replaceChildren(...lessons.map((item, i) => {
@@ -453,7 +458,7 @@ function renderStudy() {
   }));
   $('study-copy').textContent = lesson.text;
   $('study-open').closest('label').hidden = ['hv', 'bms'].includes(state.part);
-  $('study-note').textContent = state.part === 'motor' ? 'Démonstration ralentie · indépendante de la vitesse de la voiture.' : state.part === 'hv' ? 'Branche, accélère ou freine avec les commandes du bas pour voir l’énergie circuler.' : state.part === 'bms' ? 'Le BMS commande les protections ; la puissance passe par les contacteurs, pas par sa carte.' : 'Pièces écartées pour comprendre · agencement illustratif.';
+  $('study-note').textContent = t(['motor', 'hv', 'bms'].includes(state.part) ? `study.note.${state.part}` : 'study.note.default');
   $('internal-labels').replaceChildren(...lesson.labels.map(([anchor, title, copy]) => {
     const label = document.createElement('span'); label.className = 'internal-label'; label.dataset.anchor = anchor;
     const strong = document.createElement('b'); strong.textContent = title; const small = document.createElement('small'); small.textContent = copy; label.append(strong, small); return label;
@@ -463,21 +468,21 @@ function renderStudy() {
 $('inside-toggle').addEventListener('click', () => {
   state.inside = !state.inside;
   $('inside-toggle').setAttribute('aria-pressed', String(state.inside));
-  $('inside-toggle').textContent = state.inside ? 'Revenir à la voiture ↙' : insideButton(state.part);
+  $('inside-toggle').textContent = state.inside ? t('inside.back') : insideButton(state.part);
   renderStudy(); stage?.setView({ component: state.part, opened: state.inside, xray: true, piece: state.piece });
   $('detail-sheet').scrollTop = 0;
-  announce(state.inside ? 'Le composant est isolé. Choisis une étape pour comprendre son rôle.' : 'Retour à la voiture.');
+  announce(t(state.inside ? 'inside.announce.on' : 'inside.announce.off'));
 });
-$('study-open').addEventListener('input', event => { state.opening = Number(event.target.value) / 100; $('study-open-value').value = `${event.target.value} %`; stage?.setStudy({ progress: state.opening }); });
+$('study-open').addEventListener('input', event => { state.opening = Number(event.target.value) / 100; $('study-open-value').value = percent(event.target.value); stage?.setStudy({ progress: state.opening }); });
 $('motor-demo').addEventListener('click', () => { if (!state.running) { state.running = true; state.demo = true; syncButtons(); } else state.demo = !state.demo; renderStudy(); });
-$('study-pause').addEventListener('click', () => { state.running = !state.running; syncButtons(); announce(state.running ? 'Le transfert d’énergie reprend.' : 'Animation et simulation en pause.'); });
+$('study-pause').addEventListener('click', () => { state.running = !state.running; syncButtons(); announce(t(state.running ? 'study.announce.resume' : 'study.announce.pause')); });
 $('technical-entry').addEventListener('click', () => { setScreen('parts'); selectPart('battery'); });
 $('motor-secret')?.addEventListener('click', () => {
   setScreen('parts'); selectPart('motor');
   state.inside = true; state.lesson = 1; state.demo = true;
-  $('inside-toggle').setAttribute('aria-pressed', 'true'); $('inside-toggle').textContent = 'Revenir à la voiture ↙';
+  $('inside-toggle').setAttribute('aria-pressed', 'true'); $('inside-toggle').textContent = t('inside.back');
   renderStudy(); stage?.setView({ component: 'motor', opened: true, xray: true });
-  announce('Le secret du moteur : un champ magnétique tourne entre des bobines fixes et un rotor mobile.');
+  announce(t('home.motor.announce'));
 });
 $('explode').addEventListener('input', event => setExplosion(Number(event.target.value) / 100));
 $('assemble-car').addEventListener('click', () => setExplosion(0));
@@ -508,7 +513,7 @@ $('keys-dialog').addEventListener('click', event => { if (event.target === $('ke
 syncSound();
 function nudgeLabPedal(delta) {
   const next = Math.max(0, Math.min(100, Math.round(state.throttle * 100) + delta));
-  state.throttle = next / 100; $('pedal').value = next; $('pedal-value').value = `${next} %`;
+  state.throttle = next / 100; $('pedal').value = next; $('pedal-value').value = percent(next);
 }
 document.addEventListener('keydown', event => {
   if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -520,7 +525,8 @@ document.addEventListener('keydown', event => {
   const up = event.key === 'ArrowUp' || event.code === 'KeyW', down = event.key === 'ArrowDown' || event.code === 'KeyS';
   if (state.mission) {
     if (state.missionPhase !== 'drive') return;
-    if (up || down) { event.preventDefault(); setMissionPedal(stepPedal(state.throttle, up ? 10 : -10)); return; }
+    // Phase de capture : les flèches règlent la pédale avant que la scène 3D ne déplace la caméra.
+    if (up || down) { event.preventDefault(); event.stopPropagation(); setMissionPedal(stepPedal(state.throttle, up ? 10 : -10)); return; }
     if (event.key === '0') { setMissionPedal(0); return; }
     if (event.key === ' ' && !(onControl && tag !== 'INPUT')) { event.preventDefault(); toggleMissionPause(); }
     if (event.key.toLowerCase() === 'm') toggleSound();
@@ -541,7 +547,7 @@ document.addEventListener('keydown', event => {
     if ((up || down) && !(arrows && (onCanvas || tag === 'INPUT'))) { event.preventDefault(); nudgeLabPedal(up ? 5 : -5); return; }
     if (key === '0') nudgeLabPedal(-100);
   }
-});
+}, { capture: true });
 ['about-open', 'sources-open'].forEach(id => $(id).addEventListener('click', () => $('about-dialog').showModal()));
 $('about-close').addEventListener('click', () => $('about-dialog').close());
 $('about-dialog').addEventListener('click', event => { if (event.target !== $('about-dialog')) return; const box = event.target.getBoundingClientRect(); if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) event.target.close(); });
@@ -558,14 +564,14 @@ function refreshLive() {
   if (state.story) updateStoryHud();
   if (state.mission) missionUI.update(vehicle, { running: state.running, pedal: state.throttle });
   renderLedger();
-  $('battery-value').textContent = `${(vehicle.soc * 100).toLocaleString('fr-CH', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
+  $('battery-value').textContent = percent(fixed(vehicle.soc * 100, 1));
   $('battery-fill').style.height = `${vehicle.soc * 82}%`;
   $('speed-value').textContent = Math.round(vehicle.speed * 3.6);
   const moving = vehicle.speed > 0.01;
-  const status = !state.running ? 'Animation en pause' : state.mode === 'charge' ? state.connected ? vehicle.soc >= 1 ? 'Batterie pleine' : flow.charging ? 'L’énergie entre dans la batterie' : 'Prête à charger' : 'À l’arrêt · câble débranché' : state.mode === 'drive' ? moving ? flow.recovering ? 'Pied levé : les roues entraînent le moteur' : flow.tractionActive ? 'Le moteur entraîne les roues' : 'Roue libre · aucun courant' : 'À toi d’accélérer' : flow.recovering ? 'Les roues entraînent le moteur' : moving ? vehicle.soc >= 1 ? 'Batterie pleine · pas de récupération' : 'Aucune récupération' : 'Pas de mouvement, pas d’énergie à récupérer';
+  const status = t(!state.running ? 'live.paused' : state.mode === 'charge' ? state.connected ? vehicle.soc >= 1 ? 'status.full' : flow.charging ? 'live.charging' : 'status.ready.charge' : 'live.unplugged' : state.mode === 'drive' ? moving ? flow.recovering ? 'live.lift' : flow.tractionActive ? 'live.traction' : 'live.coast' : 'live.go' : flow.recovering ? 'live.regen' : moving ? vehicle.soc >= 1 ? 'live.noregen.full' : 'status.noregen' : 'live.still');
   $('status-copy').textContent = status; $('scene-status').classList.toggle('active', state.running && (flow.charging || moving));
-  $('charge-hint').textContent = state.connected ? vehicle.soc >= 1 ? 'Batterie pleine. Tu peux débrancher.' : 'Suis le flux : la batterie se recharge, les roues restent immobiles.' : 'La voiture est à l’arrêt. À toi de la brancher.';
-  $('regen-hint').textContent = moving ? flow.recovering ? 'Le mouvement ralentit. Une partie de son énergie revient.' : vehicle.soc >= 1 ? 'Batterie pleine : la récupération est limitée.' : 'Augmente le freinage pour ralentir.' : 'Accélère d’abord pour avoir du mouvement à récupérer.';
+  $('charge-hint').textContent = t(state.connected ? vehicle.soc >= 1 ? 'charge.hint.full' : 'charge.hint.on' : 'charge.hint.off');
+  $('regen-hint').textContent = t(moving ? flow.recovering ? 'regen.hint.on' : vehicle.soc >= 1 ? 'regen.hint.full' : 'regen.hint.more' : 'regen.hint.still');
   // Regarder l’histoire ne valide pas les gestes à la place du visiteur.
   if (!state.story && state.running) {
     if (flow.charging) markDiscovered('charge');
@@ -655,14 +661,22 @@ function animate(now) {
 }
 setStory(true); syncButtons(); renderRoute(); refreshLive(); requestAnimationFrame(animate);
 try {
-  const { createVehicleScene } = await import('./scene.js?v=20260930-6');
+  // Avancement réel du chargement : three.js compte les fichiers demandés et reçus (modèles, textures).
+  const THREE = await import('three');
+  let loaded = 0;
+  THREE.DefaultLoadingManager.onProgress = (url, done, total) => {
+    loaded = Math.max(loaded, Math.min(.96, done / Math.max(total, 4)));
+    if ($('loader-fill')) { $('loader-fill').style.width = `${Math.round(loaded * 100)}%`; $('loader-detail').textContent = t('loader.progress', { percent: Math.round(loaded * 100) }); }
+  };
+  const { createVehicleScene } = await import('./scene.js?v=20261201-1');
   stage = await createVehicleScene($('scene'), { onSelect: selectPart, reducedMotion });
   await stage.ready;
   if (new URLSearchParams(location.search).has('debug')) window.__elan = { stage, state, getVehicle: () => vehicle, setVehicle: next => { vehicle = next; }, route, sound }; // outil de mesure (?debug)
-  $('piece-count').textContent = 'Le parcours de l’énergie';
+  $('piece-count').textContent = t('assembly.path');
   stage.setExplosion(state.explosion);
   stage.setView({ component: state.part, opened: state.inside, xray: state.xray, piece: state.piece, frame: false });
   if (state.inside) renderStudy();
+  $('loader-fill').style.width = '100%'; THREE.DefaultLoadingManager.onProgress = () => {};
   $('loader').classList.add('ready'); setTimeout(() => { $('loader').hidden = true; }, reducedMotion ? 0 : 550);
   // Première visite (par session) : l’histoire démarre seule. ?story=0 l’empêche, ?story=1 la force.
   const query = new URLSearchParams(location.search), storyParam = query.get('story');
@@ -675,9 +689,9 @@ try {
   else if (!reducedMotion && storyParam !== '0' && (storyParam === '1' || storyParam === 'clip' || !seen)) startStory();
 } catch (error) {
   console.error('Chargement de la scène impossible :', error);
-  $('loader').innerHTML = '<p>La 3D n’a pas pu démarrer.</p><small>Active l’accélération graphique ou essaie un autre navigateur.</small><button class="primary-small" id="retry-load">Réessayer</button>';
+  $('loader').innerHTML = `<p>${t('loader.error')}</p><small>${t('loader.error.copy')}</small><button class="primary-small" id="retry-load">${t('loader.retry')}</button>`;
   $('retry-load').addEventListener('click', () => location.reload());
-  announce('La scène 3D n’est pas disponible. Les explications et le défi restent accessibles.');
+  announce(t('loader.error.announce'));
 }
 
 // Instantané en lecture seule pour les vérifications reproductibles de l’expérience.

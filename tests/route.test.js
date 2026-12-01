@@ -1,4 +1,4 @@
-// 2026-12-01 ≈21:40 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 :
+// 2026-12-01 ≈21:20 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 :
 // parcours en pente « Le col de l’Ohm » : géométrie, bilan d’énergie fermé, étoiles.
 import test from 'node:test';
 import assert from 'node:assert/strict';

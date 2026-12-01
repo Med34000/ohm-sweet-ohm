@@ -1,4 +1,4 @@
-// 2026-12-01 ≈23:59 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 :
+// 2026-12-01 ≈21:50 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 :
 // cibles sonores (sans navigateur) et géométrie de la route défilante.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +11,7 @@ registerHooks({
     return nextResolve(specifier, context);
   },
 });
-const { ROAD, ROAD_WRAP, polePosition, createRoad } = await import('../js/visuals/road.js');
+const { ROAD, ROAD_WRAP, createRoad } = await import('../js/visuals/road.js');
 
 test('le sifflement du moteur monte avec la vitesse, son niveau avec l’effort', () => {
   const idle = soundTargets({ speed: 0, powerKW: 0 }), city = soundTargets({ speed: 14, powerKW: 40 }), fast = soundTargets({ speed: 36, powerKW: 40 });
@@ -39,31 +39,28 @@ test('récupération, recharge, freins et pause ont chacun leur signature, toujo
   assert.deepEqual(Object.keys(SOUND_CUES).sort(), ['contactor', 'star', 'step', 'success', 'summit', 'tick']);
 });
 
-test('la route défile sans à-coup : marquage et jalons bouclent ensemble', () => {
-  assert.equal(ROAD_WRAP % ROAD.dashPeriod, 0); assert.equal(ROAD_WRAP % (ROAD.poles * ROAD.poleSpacing), 0);
-  const span = ROAD.poles * ROAD.poleSpacing;
-  for (let index = 0; index < ROAD.poles; index++) {
-    const start = polePosition(index, 0), wrapped = polePosition(index, ROAD_WRAP);
-    assert.ok(Math.abs(start.x - wrapped.x) < 1e-9, 'même position après une boucle complète');
-    assert.ok(start.x >= -span / 2 && start.x < span / 2);
-    const moved = polePosition(index, 7);
-    assert.ok(Math.abs(((moved.x - start.x) % span + span) % span - 7) < 1e-9, 'les jalons reculent à la vitesse de la route');
-  }
+test('la route : voiture à droite, marquage qui boucle sans saut', () => {
+  assert.equal(ROAD_WRAP % ROAD.dashPeriod, 0, 'le décalage boucle sur un nombre entier de traits');
+  assert.ok(ROAD.dashLength < ROAD.dashPeriod);
   // La voiture roule à droite : ligne centrale à sa gauche (+Z), rive à sa droite.
   assert.ok(ROAD.centerZ > 0 && ROAD.rightEdgeZ < 0 && ROAD.leftEdgeZ > ROAD.centerZ);
   assert.equal(ROAD.centerZ - ROAD.rightEdgeZ, ROAD.laneWidth); assert.equal(ROAD.leftEdgeZ - ROAD.centerZ, ROAD.laneWidth);
+  assert.equal(ROAD.laneWidth / ROAD.unitsPerMeter, 3.5, 'voie de 3,5 m');
 });
 
 test('la route reste dans le budget de rendu et se cache quand elle est invisible', () => {
   const road = createRoad();
-  assert.equal(road.group.children.length, 2); assert.equal(road.metrics.drawCalls, 2);
+  assert.equal(road.group.children.length, 1); assert.equal(road.metrics.drawCalls, 1);
   road.update({ dt: 1, speed: 20, visibility: 0 });
   assert.equal(road.group.visible, false); assert.equal(road.offset, 0, 'cachée, elle ne défile pas');
-  road.update({ dt: .5, speed: 20, visibility: 1, poleVisibility: 0 });
-  assert.equal(road.group.visible, true); assert.equal(road.poles.visible, false);
+  road.update({ dt: .5, speed: 20, visibility: 1 });
+  assert.equal(road.group.visible, true);
   assert.equal(road.offset, 20 * ROAD.unitsPerMeter * .5, '2 unités de scène par mètre');
-  road.update({ dt: .5, speed: 20, visibility: 1, poleVisibility: 1, running: false });
-  assert.equal(road.offset, 20, 'en pause la route s’arrête'); assert.equal(road.poles.visible, true);
+  road.update({ dt: .5, speed: 20, visibility: 1, running: false });
+  assert.equal(road.offset, 20, 'en pause la route s’arrête');
+  road.update({ dt: 1e6, speed: 30, visibility: 1 });
+  assert.ok(road.offset >= 0 && road.offset < ROAD_WRAP, 'le décalage reste borné');
   assert.equal(road.surface.userData.illustrativeAnnotation, true);
+  assert.equal(road.surface.material.uniforms.uVis.value, 1);
   road.dispose();
 });

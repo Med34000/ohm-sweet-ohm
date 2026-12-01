@@ -11,15 +11,17 @@ import { createStudioEnvironment } from './visuals/studio-environment.js';
 import { ELECTRIC_VEHICLE_LAYOUT as LAYOUT } from './data/vehicle-layout.js';
 import { applyTechnicalMaterials } from './visuals/technical-materials.js';
 import { createTechnicalOverview } from './visuals/technical-overview.js?v=20260930-5';
-import { createEnergyCurrent, hologramMaterial } from './visuals/energy-current.js?v=20260930-6';
+import { createEnergyCurrent, hologramMaterial } from './visuals/energy-current.js?v=20261201-1';
 import { createAdaptiveQuality } from './visuals/adaptive-quality.js';
 import { mergeHologramGeometry } from './visuals/merged-hologram.js';
 import { createAmbience } from './visuals/ambience.js?v=20260930-5';
 import { createRoad } from './visuals/road.js';
+import { t } from './i18n/index.js';
+import { pieceLabel } from './i18n/content.js';
 const assemblyDirection = new THREE.Vector3(-.72, .48, .78).normalize();
 
 // 2026-09-30 ≈19:15 (Europe/Zurich) — Codex / OpenAI : chargeur détaillé, borne Ohm Sweet Ohm et flux réels.
-// 2026-12-01 ≈22:15 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 : route défilante, pente et cadrage de la mission du col.
+// 2026-12-01 ≈21:30 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 : route défilante, pente et cadrage de la mission du col.
 // Les marges sont exprimées dans le repère projeté du canvas, indépendamment du format d’écran.
 export function fitCameraPoints(points, { center, direction, aspect, fov = 35, viewport = { left: -1, right: 1, bottom: -1, top: 1 }, minDistance = 2.6, margin = 1.08 } = {}) {
   const facing = direction.clone().normalize();
@@ -60,7 +62,7 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   host.append(renderer.domElement);
   renderer.domElement.tabIndex = 0;
-  renderer.domElement.setAttribute('aria-label', 'Voiture en 3D. Glisser pour tourner. Flèches pour déplacer. Touches plus et moins pour zoomer.');
+  renderer.domElement.setAttribute('aria-label', t('canvas.aria'));
   const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 150);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = !reducedMotion;
@@ -180,7 +182,7 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
   drivetrain.group.add(current.group);
   const ambience = createAmbience(); world.add(ambience.group);
   const road = createRoad(); world.add(road.group);
-  let roadK = 0, roadMode = false, poleK = 0, gradeTarget = 0, gradeK = 0, customInsets = null;
+  let roadK = 0, roadMode = false, gradeTarget = 0, gradeK = 0, customInsets = null;
   let backdropTarget = 0, backdropK = 0;
   const legacyPulses = [];
   powertrain.groups.hv.traverse(object => { if (object.isInstancedMesh && object.name === 'Sens du transfert d’énergie') legacyPulses.push(object); });
@@ -424,7 +426,7 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
     const hit = pickComponent(rayAt(event));
     hoverLabel.hidden = !hit;
     renderer.domElement.style.cursor = hit ? 'pointer' : 'grab';
-    if (hit) { hoverLabel.textContent = `${hit.label || hit.hover} ↗`; hoverLabel.style.left = `${Math.max(12, Math.min(innerWidth - 220, event.clientX + 14))}px`; hoverLabel.style.top = `${event.clientY + 18}px`; }
+    if (hit) { hoverLabel.textContent = `${pieceLabel(hit.label || hit.hover)} ↗`; hoverLabel.style.left = `${Math.max(12, Math.min(innerWidth - 220, event.clientX + 14))}px`; hoverLabel.style.top = `${event.clientY + 18}px`; }
   });
   renderer.domElement.addEventListener('pointerleave', () => { hoverLabel.hidden = true; });
   renderer.domElement.addEventListener('pointerdown', event => { activePointers.add(event.pointerId); pointerStart = activePointers.size === 1 ? { x: event.clientX, y: event.clientY } : null; });
@@ -544,8 +546,7 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
     // Route : visible dès que la voiture roule (ou pendant la mission), jamais en recharge ni pièce ouverte.
     const roadTarget = loaded && phase !== 'charge' && !selection && !inside && targetExplosion < .5 && (roadMode || speed > .25) ? 1 : 0;
     roadK = reducedMotion ? roadTarget : THREE.MathUtils.damp(roadK, roadTarget, 3, dt);
-    poleK = reducedMotion ? (roadMode ? 1 : 0) : THREE.MathUtils.damp(poleK, roadMode ? 1 : 0, 3, dt);
-    road.update({ dt: reducedMotion ? 0 : dt, speed, running, visibility: roadK, poleVisibility: poleK, dark: Math.max(currentK, backdropK), renderer, camera });
+    road.update({ dt: reducedMotion ? 0 : dt, speed, running, visibility: roadK, dark: Math.max(currentK, backdropK), renderer });
     if (roadK > .4) ring.visible = false;
     // Pente : la voiture roule vers −X, monter relève donc l’avant (rotation négative autour de Z).
     gradeK = reducedMotion ? gradeTarget : THREE.MathUtils.damp(gradeK, gradeTarget, 2.2, dt);
@@ -592,7 +593,7 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
     return { x: bounds.left + (point.x + 1) * bounds.width / 2, y: bounds.top + (1 - point.y) * bounds.height / 2, visible: point.z > -1 && point.z < 1 };
   }
   return { ready, render, setView, setStudy, setExplosion, setCamera, setFraming, setBackdrop: on => { backdropTarget = on ? 1 : 0; }, setCurrent,
-    /** Mission du col : jalons, pente (rapport, ex. 0,08) et marges de cadrage en pixels (ou null). */
+    /** Mission du col : route toujours visible, pente (rapport, ex. 0,08) et marges de cadrage en pixels (ou null). */
     setRoad: ({ mission = roadMode, grade = gradeTarget, insets = customInsets } = {}) => { const reframe = insets !== customInsets || mission !== roadMode; roadMode = Boolean(mission); gradeTarget = THREE.MathUtils.clamp(Number(grade) || 0, -.2, .2); customInsets = insets; if (reframe) { markInteraction(); frameSelection(); } },
-    roadMetrics: () => ({ ...road.metrics, visibility: roadK, poles: poleK, grade: gradeK, offset: road.offset, tilt: world.rotation.z }), qualityState: () => ({ level: quality.level, scale: quality.scale, locked: quality.locked, pixelRatio: renderer.getPixelRatio() }), currentMetrics: () => ({ ...current.metrics, visibility: currentK }), projectPart, setPaint, technicalMetrics: () => ({ motor: motor.metrics, battery: battery.metrics, power: powertrain.metrics, overview: overview.metrics }), bodyMetrics: () => body?.metrics ? { ...body.metrics, pieces: (body?.metrics?.meshCount || 147) + (body?.wheels.length || 0), explosion, paint: paintColor.toString(16), wheels: body.wheels.map(({ rotating }) => rotating.rotation.z) } : null, reset: () => { cameraPreset = 'overview'; markInteraction(); frameSelection(); }, renderer, camera, controls, scene, drivetrain };
+    roadMetrics: () => ({ ...road.metrics, visibility: roadK, mission: roadMode, grade: gradeK, offset: road.offset, tilt: world.rotation.z }), qualityState: () => ({ level: quality.level, scale: quality.scale, locked: quality.locked, pixelRatio: renderer.getPixelRatio() }), currentMetrics: () => ({ ...current.metrics, visibility: currentK }), projectPart, setPaint, technicalMetrics: () => ({ motor: motor.metrics, battery: battery.metrics, power: powertrain.metrics, overview: overview.metrics }), bodyMetrics: () => body?.metrics ? { ...body.metrics, pieces: (body?.metrics?.meshCount || 147) + (body?.wheels.length || 0), explosion, paint: paintColor.toString(16), wheels: body.wheels.map(({ rotating }) => rotating.rotation.z) } : null, reset: () => { cameraPreset = 'overview'; markInteraction(); frameSelection(); }, renderer, camera, controls, scene, drivetrain };
 }

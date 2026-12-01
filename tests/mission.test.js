@@ -1,4 +1,4 @@
-// 2026-12-01 ≈23:55 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 :
+// 2026-12-01 ≈21:50 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 :
 // mission « Le col de l’Ohm » : profil, messages, pédale, résultat et meilleur score.
 import test from 'node:test';
 import assert from 'node:assert/strict';
