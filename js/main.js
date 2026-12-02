@@ -5,7 +5,7 @@
 // 2026-12-02 ≈07:20 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2.
 // Trois destinations (Énergie, Anatomie, Défi), scène plein cadre, éclaté complet légendé, fiches en une étape.
 import { TECHNICAL_PARTS, LESSONS as LESSONS_FR } from './data/technical-lessons.js?v=20260930-6';
-import { createVehicleState, advanceVehicle, getEnergyTransfer, CONFIG } from './simulation/vehicle.js?v=20260930-5';
+import { createVehicleState, advanceVehicle, getEnergyTransfer, launchVehicle, CONFIG } from './simulation/vehicle.js?v=20261202-1';
 import { createDirector, STORY_STEPS } from './story.js?v=20260930-4';
 import { createRoute, createTripState, advanceTrip, routeAt, summarizeLedger } from './simulation/route.js';
 import { missionResult, betterResult, stepPedal, formatDuration } from './mission.js';
@@ -461,9 +461,16 @@ callouts.setItems([
   ...BODY_GROUPS.map(id => ({ id, kind: 'layer', label: t(`callout.${id}`) })),
   ...['cells', 'cooling', 'stator', 'rotor'].map(id => ({ id, kind: 'detail', label: t(`callout.${id}`) })),
 ]);
+/** Récupérer demande de l’élan : à faible allure, la voiture est mise en vitesse (énergie prélevée dans la batterie). */
+function launchForRegen({ always = false } = {}) {
+  if (!always && vehicle.speed * 3.6 >= CONFIG.launchBelowKmh) return;
+  vehicle = launchVehicle(vehicle);
+  if (vehicle.speed > 1) announce(t('regen.launched', { speed: Math.round(vehicle.speed * 3.6) }));
+}
 document.querySelectorAll('.scenario').forEach(button => button.addEventListener('click', () => {
   if (state.home || state.screen !== 'lab') setScreen('lab');
   setMode(button.dataset.mode); setCurrent(true);
+  if (button.dataset.mode === 'regen') launchForRegen();
 }));
 document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => { if (state.home || state.screen !== button.dataset.screen || state.part) setScreen(button.dataset.screen); }));
 $('home').addEventListener('click', event => { event.preventDefault(); if (state.mission) { endMission(); return; } if (state.story) { endStory(); return; } goHome({ announceIt: true }); });
@@ -481,7 +488,7 @@ $('plug-toggle').addEventListener('click', () => {
 });
 $('pedal').addEventListener('input', event => { state.throttle = Number(event.target.value) / 100; $('pedal-value').value = percent(event.target.value); });
 $('regen').addEventListener('input', event => { state.regen = Number(event.target.value) / 100; $('regen-value').value = percent(event.target.value); });
-$('drive-again').addEventListener('click', () => { setMode('drive'); $('pedal').focus(); });
+$('drive-again').addEventListener('click', () => { launchForRegen({ always: true }); sound.cue('step'); $('regen').focus({ preventScroll: true }); });
 $('pause-toggle').addEventListener('click', () => { state.running = !state.running; syncButtons(); announce(t(state.running ? 'pause.announce.off' : 'pause.announce.on')); });
 $('reset-view').addEventListener('click', () => { closePart(); stage?.reset(); });
 $('detail-close').addEventListener('click', () => closePart(true));
@@ -631,8 +638,11 @@ function refreshLive() {
   $('status-copy').textContent = status; $('scene-status').classList.toggle('active', state.running && (flow.charging || moving));
   $('charge-hint').textContent = t(state.connected ? vehicle.soc >= 1 ? 'charge.hint.full' : 'charge.hint.on' : 'charge.hint.off');
   $('regen-hint').textContent = t(moving ? flow.recovering ? 'regen.hint.on' : vehicle.soc >= 1 ? 'regen.hint.full' : 'regen.hint.more' : 'regen.hint.still');
-  // « Rouler » ne s’affiche qu’à l’arrêt : il faut de l’élan pour avoir quelque chose à récupérer.
+  // « Relancer » ne s’affiche qu’à l’arrêt : il faut de l’élan pour avoir quelque chose à récupérer.
   if ($('drive-again').hidden !== moving) $('drive-again').hidden = moving;
+  // Rouler : la pédale fixe une allure visée ; au-dessus de cette allure, le moteur retient la voiture et recharge.
+  const driveHint = state.mode !== 'drive' ? '' : vehicle.recovering ? t('drive.hint.lift') : state.throttle > 0 ? t('drive.hint.target', { speed: Math.round(state.throttle * CONFIG.maxSpeed * 3.6) }) : t('drive.hint.start');
+  if ($('drive-hint').textContent !== driveHint) $('drive-hint').textContent = driveHint;
   // Regarder l’histoire ne valide pas les gestes à la place du visiteur.
   if (!state.story && state.running) {
     if (flow.charging) markDiscovered('charge');
@@ -781,7 +791,7 @@ try {
   // Liens directs : ?mission=col ouvre la mission, ?mode=drive un scénario, ?part=motor une pièce.
   const linked = query.get('mission') === 'col' ? 'mission' : modeCopy[query.get('mode')] ? 'mode' : PARTS[aliases[query.get('part')] || query.get('part')] ? 'part' : null;
   if (linked === 'mission') openMission();
-  else if (linked === 'mode') { setScreen('lab'); setMode(query.get('mode')); setCurrent(true); }
+  else if (linked === 'mode') { setScreen('lab'); setMode(query.get('mode')); setCurrent(true); if (state.mode === 'regen') launchForRegen(); }
   else if (linked === 'part') selectPart(query.get('part'));
   else if (query.get('view') === 'anatomy') setScreen('parts');
   else if (!reducedMotion && storyParam !== '0' && (storyParam === '1' || storyParam === 'clip' || !seen)) startStory();

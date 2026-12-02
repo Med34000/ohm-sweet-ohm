@@ -49,7 +49,7 @@
   <meta name="apple-mobile-web-app-title" content="Ohm Sweet Ohm">
   <script type="application/ld+json">{"@context": "https://schema.org", "@type": "LearningResource", "name": "Ohm Sweet Ohm — L’électrique, de l’intérieur", "description": "Simulation 3D interactive pour comprendre une voiture électrique : recharge, batterie, onduleur, moteur, freinage régénératif, et une mission de conduite sur un col.", "url": "https://ohm-sweet-ohm.netlify.app/", "image": "https://ohm-sweet-ohm.netlify.app/assets/social/og-image.jpg", "inLanguage": ["fr", "en"], "learningResourceType": "simulation", "interactivityType": "active", "typicalAgeRange": "12-", "isAccessibleForFree": true, "teaches": ["Voiture électrique", "Freinage régénératif", "Moteur électrique", "Batterie"], "license": "https://opensource.org/licenses/MIT", "author": {"@type": "Person", "name": "Médéric Morin", "url": "https://iatelier.ch"}}</script>
   <link rel="preload" href="assets/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="css/styles.css?v=20261201-3">
+  <link rel="stylesheet" href="css/styles.css?v=20261202-1">
   <link rel="stylesheet" href="css/overlays.css?v=20261201-3">
 </head>
 <body>
@@ -233,8 +233,8 @@
         </div>
         <div class="console-bottom">
           <div class="interaction" id="charge-interaction"><button id="plug-toggle" class="button button-primary plug-button"><svg class="icon" aria-hidden="true"><use href="#i-plug"/></svg><span id="plug-label">Brancher le câble</span></button><p id="charge-hint">La voiture est à l’arrêt. À toi de la brancher.</p></div>
-          <div class="interaction" id="drive-interaction" hidden><label for="pedal"><span data-i18n="pedal.label">Accélérateur</span> <output id="pedal-value">0 %</output></label><input id="pedal" type="range" min="0" max="100" value="0" aria-label="Pression sur l’accélérateur" data-i18n-aria-label="pedal.aria"><div class="speed-display"><strong id="speed-value">0</strong><span data-i18n="speed.simulated">km/h simulés</span></div></div>
-          <div class="interaction" id="regen-interaction" hidden><label for="regen"><span data-i18n="regen.label">Freinage</span> <output id="regen-value">65 %</output></label><input id="regen" type="range" min="0" max="100" value="65" aria-label="Intensité du freinage régénératif" data-i18n-aria-label="regen.aria"><p id="regen-hint">Accélère d’abord pour pouvoir récupérer.</p><button class="button button-small" id="drive-again" data-i18n="scenario.drive">Rouler</button></div>
+          <div class="interaction" id="drive-interaction" hidden><label for="pedal"><span data-i18n="pedal.label">Accélérateur</span> <output id="pedal-value">0 %</output></label><input id="pedal" type="range" min="0" max="100" value="0" aria-label="Accélérateur : règle l’allure visée" data-i18n-aria-label="pedal.aria"><p id="drive-hint">La pédale règle l’allure visée. Appuie pour démarrer.</p><div class="speed-display"><strong id="speed-value">0</strong><span data-i18n="speed.simulated">km/h simulés</span></div></div>
+          <div class="interaction" id="regen-interaction" hidden><label for="regen"><span data-i18n="regen.label">Freinage</span> <output id="regen-value">65 %</output></label><input id="regen" type="range" min="0" max="100" value="65" aria-label="Intensité du freinage régénératif" data-i18n-aria-label="regen.aria"><p id="regen-hint">À l’arrêt : relance la voiture pour récupérer à nouveau.</p><button class="button button-small" id="drive-again" data-i18n="regen.relaunch">Relancer à 110 km/h</button></div>
           <div class="energy-ledger" id="energy-ledger" hidden role="group">
             <span data-kind="consumed"><small data-i18n="ledger.consumed">Dépensé</small><b id="ledger-consumed">0</b></span>
             <span data-kind="recovered"><small data-i18n="ledger.recovered">Récupéré</small><b id="ledger-recovered">0</b></span>
@@ -372,6 +372,6 @@
     </dl>
   </dialog>
   <script type="importmap">{"imports":{"three":"./libs/three.module.min.js"}}</script>
-  <script type="module" src="js/main.js?v=20261201-3"></script>
+  <script type="module" src="js/main.js?v=20261202-1"></script>
 </body>
 </html>

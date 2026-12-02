@@ -140,3 +140,30 @@ test('le flux suit la puissance réelle : accélération, allure stable, lever d
  }
  assert.equal(braking.rotating, false);
 });
+
+// 2026-12-02 ≈08:00 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 : scénario Récupérer.
+test('Récupérer : la mise en vitesse est payée par la batterie, jamais offerte', async () => {
+ const { launchVehicle } = await import('../js/simulation/vehicle.js');
+ const start = createVehicleState(), launched = launchVehicle(start);
+ assert.ok(Math.abs(launched.speed * 3.6 - CONFIG.launchKmh) < 0.5, `vitesse ${launched.speed * 3.6}`);
+ const kineticKWh = 0.5 * CONFIG.mass * launched.speed ** 2 / 3.6e6;
+ assert.ok(launched.consumedKWh >= kineticKWh / CONFIG.efficiency - 1e-9, 'au moins l’énergie cinétique, rendement compris');
+ assert.ok(Math.abs((start.soc - launched.soc) * CONFIG.capacityKWh - launched.consumedKWh) < 1e-9, 'la batterie baisse d’autant');
+ assert.equal(launched.powerKW, 0); assert.equal(launched.recovering, false); assert.equal(launched.rotating, true);
+ // Déjà plus rapide : rien ne change. Batterie vide : pas d’élan.
+ const fast = { ...start, speed: 34 };
+ assert.deepEqual(launchVehicle(fast).speed, 34); assert.equal(launchVehicle(fast).consumedKWh, 0);
+ assert.equal(launchVehicle({ ...start, soc: 0 }).speed, 0);
+});
+test('Récupérer : au réglage par défaut, le trajet de l’énergie reste visible une vingtaine de secondes', async () => {
+ const { launchVehicle } = await import('../js/simulation/vehicle.js');
+ let state = launchVehicle(createVehicleState()), seconds = 0;
+ const before = state.recoveredKWh;
+ while (state.speed > 0.01 && seconds < 120) { state = advanceVehicle(state, 0.05, { mode: 'regen', regen: 0.65, running: true }); seconds += 0.05; }
+ assert.ok(seconds > 18 && seconds < 40, `arrêt en ${seconds.toFixed(1)} s`);
+ assert.ok(state.recoveredKWh > before && state.recoveredKWh < state.consumedKWh, 'on récupère une partie de l’élan, jamais plus');
+ // Freinage au maximum : plus court, mais encore lisible.
+ let hard = launchVehicle(createVehicleState()), hardSeconds = 0;
+ while (hard.speed > 0.01 && hardSeconds < 120) { hard = advanceVehicle(hard, 0.05, { mode: 'regen', regen: 1, running: true }); hardSeconds += 0.05; }
+ assert.ok(hardSeconds > 12 && hardSeconds < seconds, `arrêt en ${hardSeconds.toFixed(1)} s`);
+});

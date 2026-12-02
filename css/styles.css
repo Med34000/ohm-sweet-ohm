@@ -364,7 +364,7 @@ input[type="range"]:focus-visible { outline-offset: 6px; }
   .scenario { min-width: 0; height: 42px; padding: 0 6px; font-size: 14.5px; }
   .interaction { flex: 1; min-width: 0; gap: 6px 12px; flex-wrap: wrap; }
   .interaction p { font-size: 13.5px; flex: 1 1 120px; }
-  #regen-interaction p { order: -1; flex-basis: 100%; max-width: none; }
+  #regen-interaction p, #drive-interaction p { order: -1; flex-basis: 100%; max-width: none; }
   .interaction input[type="range"] { min-width: 90px; }
   .speed-display { min-width: 0; grid-auto-flow: column; align-items: baseline; gap: 4px; }
   .speed-display strong { font-size: 23px; }

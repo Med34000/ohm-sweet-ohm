@@ -17,7 +17,7 @@ Simulation 3D pédagogique pour comprendre comment fonctionne une voiture élect
 
 Trois destinations, toujours au même endroit (en haut sur ordinateur, sous le pouce sur téléphone) :
 
-- **Énergie** : le studio s'assombrit, la carrosserie devient un hologramme et l'énergie se suit des yeux. **Recharger** (de la borne à la batterie, AC puis DC), **Rouler** (de 0 à 130 km/h, conduite à une pédale, la route défile à la vitesse réelle), **Récupérer** (le moteur devient générateur). Ton bilan s'affiche en direct : dépensé, récupéré, part rendue à la batterie.
+- **Énergie** : le studio s'assombrit, la carrosserie devient un hologramme et l'énergie se suit des yeux. **Recharger** (de la borne à la batterie, AC puis DC), **Rouler** (de 0 à 130 km/h, conduite à une pédale, la route défile à la vitesse réelle), **Récupérer** (la voiture est lancée à 110 km/h, tu freines : le moteur devient générateur). Ton bilan s'affiche en direct : dépensé, récupéré, part rendue à la batterie.
 - **Anatomie** : un curseur, et la voiture **se démonte pour de bon**. La carrosserie s'écarte par familles (vitrage, capot, coffre, portes, caisse, boucliers, habitacle), puis la chaîne électrique s'ouvre à son tour. Chaque pièce porte un numéro, dans l'ordre du trajet de l'énergie, de la prise aux roues ; un clic ouvre sa fiche et ses étapes.
 - **Défi** : la mission de conduite **« Le col de l'Ohm »** ou un quiz de trois questions.
 
@@ -65,7 +65,7 @@ Aucune dépendance à installer : c'est du JavaScript natif (modules ES) avec Th
 
 ```sh
 npm start            # serveur statique local sur http://127.0.0.1:8131
-npm test             # 135 tests (node --test)
+npm test             # 137 tests (node --test)
 npm run build:check  # contrôle du dossier de publication, sans rien écrire
 npm run build        # prépare dist/ pour la mise en ligne
 ```
@@ -180,7 +180,8 @@ Registre central du projet : une ligne par série cohérente de modifications.
 - 2026-10-05 vers 08:40 (Europe/Zurich) — Claude (Cowork) — Anthropic, variante exacte non exposée par l'environnement : mise à jour précédente de ce README pour la publication du dépôt.
 - 2026-12-01 vers 22:25 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 : mission de conduite « Le col de l'Ohm » (physique en pente avec bilan fermé, profil d'altitude, étoiles, partage) ; route défilante et inclinaison selon la pente ; bilan d'énergie en direct ; raccourcis clavier ; son procédural ; version anglaise complète ; aperçu social, manifeste et icônes ; avancement réel du chargement ; intégration continue et `netlify.toml` ; 31 tests ajoutés (125 au total).
 - 2026-12-02 vers 07:20 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 : refonte visuelle. Navigation en trois destinations (Énergie, Anatomie, Défi) et tableau de bord sur une rangée ; scène 3D plein écran cadrée dans la zone libre ; éclaté complet de la voiture (`js/visuals/exploded-body.js` : les 147 éléments de carrosserie s'écartent par familles, sans transparence, puis la chaîne électrique s'ouvre) avec légende numérotée et traits de rappel (`js/callouts.js`) ; fiches de pièce en une étape, avec pièce précédente et suivante ; peinture, vitrage et rendu des teintes revus ; police Bricolage Grotesque servie localement (OFL) ; disposition compacte pour téléphone et tablette tenue debout ; histoire, mission et défis repris dans le même style ; libellés sans capitales ni pictogrammes de police ; 10 tests ajoutés (135 au total).
+- 2026-12-02 vers 08:00 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 : retours de Médéric sur l'Énergie. Récupérer : freinage régénératif plus progressif (environ 25 s d'arrêt au réglage par défaut, contre moins de 10 s) et mise en vitesse à 110 km/h à l'entrée du scénario ou sur « Relancer », l'énergie de cet élan étant prélevée dans la batterie et comptée au bilan. Rouler : un texte près de la pédale explique l'allure visée et la conduite à une pédale (lever le pied recharge). 2 tests ajoutés (137 au total).
 
 ---
 
-*Dernière mise à jour : 2026-12-02 ≈ 07:20 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2, pour Médéric Morin.*
+*Dernière mise à jour : 2026-12-02 ≈ 08:00 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2, pour Médéric Morin.*
