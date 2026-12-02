@@ -3,6 +3,7 @@ import { ELECTRICAL_CABLES, electricalActivity } from '../data/electrical-topolo
 
 // 2026-09-22 — Codex / OpenAI. An explanatory arrangement, not an OEM assembly drawing.
 // 2026-09-30 ≈18:20 (Europe/Zurich) — Codex — OpenAI : avancement des flèches sans saut ni flux au repos.
+// 2026-12-02 ≈07:20 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 : déplacement courant d’un organe exposé (offsetOf), pour les repères de l’éclaté.
 export const TECHNICAL_OFFSETS = Object.freeze({
   battery: Object.freeze([-2.2, 0.3, -0.2]),
   motor: Object.freeze([1.02, 0.55, 0.6]),
@@ -39,7 +40,7 @@ export function createTechnicalOverview({ battery, motor, powertrain, drivetrain
     const lengths = [0];
     for (let i = 1; i < original.length; i++) lengths.push(lengths[i - 1] + original[i].distanceTo(original[i - 1]));
     const fractions = lengths.map(distance => distance / lengths.at(-1));
-    const source = offsets[specification.from.split('.')[0]], target = offsets[specification.to.split('.')[0]];
+    const sourceKey = specification.from.split('.')[0], targetKey = specification.to.split('.')[0];
     const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
     const geometry = new THREE.TubeGeometry(curve, SEGMENTS, specification.radius, SIDES, false);
     geometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
@@ -52,7 +53,7 @@ export function createTechnicalOverview({ battery, motor, powertrain, drivetrain
     };
     group.add(mesh);
     return { id: specification.id, from: specification.from, to: specification.to, mesh, curve, points,
-      original, fractions, source, target, radius: specification.radius, phase: 0.08 };
+      original, fractions, sourceKey, targetKey, radius: specification.radius, phase: 0.08 };
   });
 
   // One shared draw call shows energy transfer on whichever route is active.
@@ -102,7 +103,7 @@ export function createTechnicalOverview({ battery, motor, powertrain, drivetrain
   // GPU allocation/disposal churn while the slider or transition is moving.
   function updateCable(cable, progress) {
     for (let i = 0; i < cable.points.length; i++) {
-      cable.points[i].copy(cable.source).lerp(cable.target, cable.fractions[i])
+      cable.points[i].copy(offsets[cable.sourceKey]).lerp(offsets[cable.targetKey], cable.fractions[i])
         .multiplyScalar(progress).add(cable.original[i]);
     }
     cable.curve.needsUpdate = true;
@@ -161,6 +162,8 @@ export function createTechnicalOverview({ battery, motor, powertrain, drivetrain
   setFrame();
   return {
     group, setProgress, setFrame, bounds, dispose, cables, arrows,
+    /** Déplacement courant d’un organe (repère de la voiture). */
+    offsetOf: (key, target = new THREE.Vector3()) => target.copy(offsets[key] || offsets.port).multiplyScalar(Math.max(previous, 0)),
     metrics: Object.freeze({ cables: cables.length, drawCalls: cables.length + 1,
       triangles: cables.length * SEGMENTS * SIDES * 2 + arrowGeometry.index.count / 3 * arrows.count }),
   };

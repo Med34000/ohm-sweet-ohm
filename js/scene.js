@@ -10,7 +10,8 @@ import { loadSignatureBody } from './models/signature-body.js';
 import { createStudioEnvironment } from './visuals/studio-environment.js';
 import { ELECTRIC_VEHICLE_LAYOUT as LAYOUT } from './data/vehicle-layout.js';
 import { applyTechnicalMaterials } from './visuals/technical-materials.js';
-import { createTechnicalOverview } from './visuals/technical-overview.js?v=20260930-5';
+import { createTechnicalOverview } from './visuals/technical-overview.js?v=20261201-2';
+import { createExplodedBody, shapeFor } from './visuals/exploded-body.js?v=20261201-2';
 import { createEnergyCurrent, hologramMaterial } from './visuals/energy-current.js?v=20261201-1';
 import { createAdaptiveQuality } from './visuals/adaptive-quality.js';
 import { mergeHologramGeometry } from './visuals/merged-hologram.js';
@@ -19,9 +20,15 @@ import { createRoad } from './visuals/road.js';
 import { t } from './i18n/index.js';
 import { pieceLabel } from './i18n/content.js';
 const assemblyDirection = new THREE.Vector3(-.72, .48, .78).normalize();
+// Écran étroit : la voiture se présente davantage de face, elle y tient plus grande.
+const portraitDirection = new THREE.Vector3(-.9, .44, .52).normalize();
+// Éclaté complet : regard un peu plus bas, pour que les étages se détachent les uns des autres.
+const anatomyDirection = new THREE.Vector3(-.74, .34, .8).normalize();
 
 // 2026-09-30 ≈19:15 (Europe/Zurich) — Codex / OpenAI : chargeur détaillé, borne Ohm Sweet Ohm et flux réels.
 // 2026-12-01 ≈21:30 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 : route défilante, pente et cadrage de la mission du col.
+// 2026-12-02 ≈07:20 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 : scène plein cadre (marges fournies par
+// l’interface), éclaté complet de la carrosserie, survol des pièces et points d’accroche des légendes.
 // Les marges sont exprimées dans le repère projeté du canvas, indépendamment du format d’écran.
 export function fitCameraPoints(points, { center, direction, aspect, fov = 35, viewport = { left: -1, right: 1, bottom: -1, top: 1 }, minDistance = 2.6, margin = 1.08 } = {}) {
   const facing = direction.clone().normalize();
@@ -33,8 +40,9 @@ export function fitCameraPoints(points, { center, direction, aspect, fov = 35, v
   const horizontal = tangent * Math.max(aspect, .1);
   const middleX = (viewport.left + viewport.right) / 2, middleY = (viewport.bottom + viewport.top) / 2;
   let distance = minDistance;
+  const offset = new THREE.Vector3();
   for (const point of points) {
-    const offset = point.clone().sub(center);
+    offset.copy(point).sub(center);
     const x = offset.dot(right) / horizontal, y = offset.dot(up) / tangent, z = offset.dot(facing);
     distance = Math.max(distance,
       (x + viewport.right * z) / (viewport.right - middleX),
@@ -50,14 +58,17 @@ export function fitCameraPoints(points, { center, direction, aspect, fov = 35, v
 export async function createVehicleScene(host, { onSelect = () => {}, reducedMotion = false } = {}) {
   const scene = new THREE.Scene();
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-  const basePixelRatio = Math.min(devicePixelRatio, innerWidth < 760 ? 1.4 : 1.8);
+  const basePixelRatio = Math.min(devicePixelRatio, innerWidth < 760 ? 1.75 : 2);
   renderer.setPixelRatio(basePixelRatio);
   // Qualité adaptative : la résolution de rendu baisse par paliers si l’appareil rame (et remonte s’il est à l’aise).
-  const quality = createAdaptiveQuality({ onChange: scale => { renderer.setPixelRatio(basePixelRatio * scale); renderer.setSize(host.clientWidth, host.clientHeight); } });
+  // Changer de résolution vide le canvas : l’image est redessinée aussitôt (voir render), sans image blanche.
+  let resolutionChanged = false;
+  const quality = createAdaptiveQuality({ onChange: scale => { renderer.setPixelRatio(basePixelRatio * scale); renderer.setSize(host.clientWidth, host.clientHeight); resolutionChanged = true; } });
   let lastFrameAt = 0;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.92;
+  // Rendu « neutre » (Khronos) : les teintes de la peinture et des pièces restent fidèles sous la lumière du studio.
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1;
   renderer.shadowMap.enabled = innerWidth > 760;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   host.append(renderer.domElement);
@@ -82,7 +93,7 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
   key.shadow.camera.updateProjectionMatrix(); scene.add(key);
   const rim = new THREE.DirectionalLight(0xd8e5ff, 2.6); rim.position.set(5, 4, -6); scene.add(rim);
   const fill = new THREE.DirectionalLight(0xd4e0f4, 1.2); fill.position.set(-7, 2, -3); scene.add(fill);
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ color: 0x293139, opacity: 0.18 }));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ color: 0x1b2730, opacity: 0.22 }));
   // Tout ce qui repose sur le sol vit dans un même groupe : la pente du col l’incline d’un bloc.
   const world = new THREE.Group(); world.name = 'Sol, voiture et route'; scene.add(world);
   floor.rotation.x = -Math.PI / 2; floor.position.y = -0.015; floor.receiveShadow = true; world.add(floor);
@@ -192,6 +203,9 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
   const hemisphere = scene.children.find(object => object.isHemisphereLight), hemisphereBase = hemisphere?.intensity ?? 1;
   let body = null, lessonFocus = 'overview', opening = 1, openProgress = 0;
   let explosion = 0, targetExplosion = 0, selectedPiece = null, cameraPreset = 'overview';
+  // Anatomie : la carrosserie se démonte pour de bon (pièces opaques), puis les organes s’écartent.
+  let anatomy = false, bodyK = 0, exploded = null, userOrbited = false, explosionRate = 5.5;
+  const ANATOMY_SPLIT = .5;
   const assetCategories = new Set(['wheel']);
   const isAssetSelection = () => assetCategories.has(selection);
   let selection = null, inside = false, reveal = 0, targetReveal = 0, cameraMoving = true, loaded = false;
@@ -221,9 +235,11 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
         if (!object.isMesh) return;
         const materials = Array.isArray(object.material) ? object.material : [object.material];
         materials.forEach(material => {
-          if (/Paint/.test(material.name)) { material.color.setHex(paintColor); material.metalness = 0.68; material.roughness = 0.22; material.clearcoat = 1; material.clearcoatRoughness = 0.04; }
+          // Peinture : une base satinée sous un vernis net, comme une vraie laque automobile.
+          if (/Paint/.test(material.name)) { material.color.setHex(paintColor); material.metalness = 0.5; material.roughness = 0.42; material.clearcoat = 1; material.clearcoatRoughness = 0.03; }
           if (/Accent/.test(material.name)) { material.color.setHex(0xb8d690); material.metalness = 0.55; }
-          if (/Glass/.test(material.name)) { material.color.setHex(0x15212e); material.opacity = 1; material.transparent = false; material.clearcoat = .5; material.clearcoatRoughness = .035; }
+          // Vitrage : sombre et non métallique, il ne renvoie que des reflets francs et se distingue de la tôle.
+          if (/Glass/.test(material.name)) { material.color.setHex(0x05080b); material.opacity = 1; material.transparent = false; material.metalness = 0; material.roughness = .06; material.clearcoat = 1; material.clearcoatRoughness = .03; material.envMapIntensity = 1.1; }
           if (/Headlights/.test(material.name)) { material.color.setHex(0xeaf6ff); material.emissive.setHex(0xcde8ff); material.emissiveIntensity = 1.5; }
           if (!bodyMaterials.some(s => s.material === material)) bodyMaterials.push({ material, baseOpacity: material.opacity, transparent: material.transparent });
         });
@@ -254,6 +270,7 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
       ghost.visible = false;
       drivetrain.group.add(ghost);
     }
+    if (body.group) exploded = createExplodedBody({ body, frame: drivetrain.group });
     loaded = true; applyPresentation(); frameSelection(true);
     if (!reducedMotion) {
       // La caméra part d’un angle bas et éloigné puis glisse vers la vue trois quarts.
@@ -290,10 +307,10 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
       scene.updateMatrixWorld(true);
       const box = new THREE.Box3();
       body.wheels.filter(w => !selectedPiece || w.assembly.userData.wheelId === selectedPiece).forEach(w => box.expandByObject(w.assembly));
-      const size = box.getSize(new THREE.Vector3());
       box.getCenter(lookTarget);
-      const distance = Math.max(size.y, size.x / Math.max(camera.aspect * .72, .35), size.z, 1.2) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.55;
-      cameraTarget.copy(lookTarget).addScaledVector(assemblyDirection, distance);
+      const corners = [box.min, box.max].flatMap(a => [box.min, box.max].flatMap(b => [box.min, box.max].map(c => new THREE.Vector3(a.x, b.y, c.z))));
+      const framed = fitCameraPoints(corners, { center: lookTarget.clone(), direction: assemblyDirection, aspect: camera.aspect, fov: camera.fov, viewport, minDistance: 4, margin: 1.12 });
+      lookTarget.copy(framed.target); cameraTarget.copy(framed.position);
     } else if (selection) {
       const focusedMotor = selection === 'motor' && inside ? motorFocusPoints[lessonFocus] : null;
       const box = focusedMotor?.length ? new THREE.Box3().setFromPoints(focusedMotor) : technicalBounds[selection + (inside && selection !== 'hv' ? 'Open' : '')];
@@ -306,16 +323,34 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
         const framed = fitCameraPoints(corners, { center: lookTarget, direction, aspect: camera.aspect, fov: camera.fov, viewport, margin: story ? 1.06 : 1.13 });
         lookTarget.copy(framed.target); cameraTarget.copy(framed.position);
       } else {
-        const focus = selection === 'chargePort' ? LAYOUT.chargePort.center : LAYOUT.reducer.center;
+        // Prise et réducteur : un volume autour de la pièce, cadré dans la zone libre.
+        const port = selection === 'chargePort', focus = port ? LAYOUT.chargePort.center : LAYOUT.reducer.center, reach = port ? 1.5 : 1.25;
         lookTarget.set(...focus).add(drivetrain.group.position);
-        cameraTarget.copy(lookTarget).add(new THREE.Vector3(1.4, 2.8, 4.3));
+        const corners = [-reach, reach].flatMap(x => [-reach * .7, reach * .7].flatMap(y => [-reach, reach].map(z => lookTarget.clone().add(point.set(x, y, z)))));
+        const framed = fitCameraPoints(corners, { center: lookTarget.clone(), direction: new THREE.Vector3(port ? .55 : -.6, .55, 1).normalize(), aspect: camera.aspect, fov: camera.fov, viewport, minDistance: 3, margin: 1 });
+        lookTarget.copy(framed.target); cameraTarget.copy(framed.position);
+      }
+    } else if (anatomy && exploded && targetExplosion > .01) {
+      // Éclaté complet. Premier temps : toutes les pièces tiennent dans la zone libre de l’écran.
+      // Second temps : la carrosserie s’élève hors du cadre et la caméra descend vers les organes écartés.
+      const width = Math.max(host.clientWidth, 1), height = Math.max(host.clientHeight, 1);
+      const free = (viewport.right - viewport.left) * width / Math.max((viewport.top - viewport.bottom) * height, 1);
+      exploded.setShape(shapeFor(free));
+      const raise = THREE.MathUtils.smoothstep(targetExplosion, ANATOMY_SPLIT, 1), body = Math.min(1, targetExplosion / ANATOMY_SPLIT);
+      const direction = userOrbited ? camera.position.clone().sub(controls.target).normalize() : anatomyDirection.clone().lerp(assemblyDirection, 1 - body).normalize();
+      const fit = points => fitCameraPoints(points, { center: new THREE.Box3().setFromPoints(points).getCenter(new THREE.Vector3()), direction, aspect: camera.aspect, fov: camera.fov, viewport, minDistance: 8, margin: 1.03 });
+      const framed = fit(exploded.framePoints(body, 0, ['battery', 'motor', 'inverter', 'charger'].flatMap(organ => technicalPoints[organ])));
+      lookTarget.copy(framed.target); cameraTarget.copy(framed.position);
+      if (raise > 0) {
+        const organs = fit(exploded.framePoints(1, 0, overviewPoints, { wheelsOnly: true }));
+        lookTarget.lerp(organs.target, raise); cameraTarget.lerp(organs.position, raise);
       }
     } else {
       lookTarget.set(0, 1.0, 0);
       let distance = Math.max(13.5, 16.4 / Math.max(camera.aspect, .3));
       const technical = THREE.MathUtils.smoothstep(targetExplosion, .45, 1);
       // La vue du dessus respecte la limite OrbitControls, sans correction du cadrage à chaque image.
-      const direction = (cameraPreset === 'road' ? new THREE.Vector3(-.5, .27, 1) : cameraPreset === 'front' ? new THREE.Vector3(-1, .22, .001) : cameraPreset === 'side' ? new THREE.Vector3(0, .13, 1) : cameraPreset === 'top' ? new THREE.Vector3(-1, Math.SQRT2 / Math.tan(controls.minPolarAngle), 1) : assemblyDirection.clone()).normalize();
+      const direction = (cameraPreset === 'road' ? new THREE.Vector3(-.5, .27, 1) : cameraPreset === 'front' ? new THREE.Vector3(-1, .22, .001) : cameraPreset === 'side' ? new THREE.Vector3(0, .13, 1) : cameraPreset === 'top' ? new THREE.Vector3(-1, Math.SQRT2 / Math.tan(controls.minPolarAngle), 1) : narrow && !story ? portraitDirection.clone() : assemblyDirection.clone()).normalize();
       if (technical > 0) {
         const center = overviewBounds.getCenter(new THREE.Vector3());
         lookTarget.lerp(center, technical);
@@ -336,14 +371,15 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
       cameraTarget.copy(lookTarget).addScaledVector(direction.clone().normalize(), distance);
       if ((mobile && currentOn || story || customInsets) && technical === 0 && body?.group) {
         scene.updateMatrixWorld(true);
-        const bounds = new THREE.Box3().setFromObject(body.group);
-        body.wheels.forEach(wheel => bounds.expandByObject(wheel.assembly));
-        const charger = drivetrain.group.getObjectByName('Borne de recharge');
-        if (charger?.visible) bounds.expandByObject(charger);
-        const center = bounds.getCenter(new THREE.Vector3());
-        const corners = [bounds.min, bounds.max].flatMap(a => [bounds.min, bounds.max].flatMap(b => [bounds.min, bounds.max].map(c => new THREE.Vector3(a.x, b.y, c.z))));
-        const framed = fitCameraPoints(corners, { center, direction, aspect: camera.aspect, fov: camera.fov, viewport, minDistance: 10, margin: story ? 1.10 : 1.06 });
-        lookTarget.copy(framed.target); cameraTarget.copy(framed.position);
+        // Silhouette réelle de la voiture (sommets échantillonnés), et la borne quand elle est là.
+        const extra = [], charger = drivetrain.group.getObjectByName('Borne de recharge');
+        if (charger?.visible) { const box = new THREE.Box3().setFromObject(charger); for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) extra.push(new THREE.Vector3(x, y, z)); }
+        const points = exploded ? exploded.framePoints(0, 0, extra) : extra;
+        if (points.length) {
+          const center = new THREE.Box3().setFromPoints(points).getCenter(new THREE.Vector3());
+          const framed = fitCameraPoints(points, { center, direction, aspect: camera.aspect, fov: camera.fov, viewport, minDistance: 10, margin: 1.06 });
+          lookTarget.copy(framed.target); cameraTarget.copy(framed.position);
+        }
       }
     }
     cameraMoving = true;
@@ -371,8 +407,11 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
     applyPresentation();
     if (frame) frameSelection();
   }
-  function setExplosion(value) {
+  /** `glide` : démontage posé (onglet, étapes) ; sans lui, la scène suit le curseur au plus près. */
+  function setExplosion(value, { glide = false } = {}) {
     targetExplosion = THREE.MathUtils.clamp(value, 0, 1); cameraPreset = 'overview'; markInteraction();
+    explosionRate = glide ? 1.3 : 5.5;
+    if (!anatomy) userOrbited = false;
     if (!selection) targetReveal = 0;
     restoreUnderBody(); restoreIsolation(); applyPresentation(); frameSelection();
   }
@@ -381,8 +420,17 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
     currentOn = Boolean(on); markInteraction(); frameSelection();
   }
   function setFraming(scale) { framingScale = THREE.MathUtils.clamp(Number(scale) || 1, .6, 2); markInteraction(); frameSelection(); }
-  function setCamera(preset) { cameraPreset = preset; markInteraction(); frameSelection(); }
-  controls.addEventListener('start', () => { cameraMoving = false; introUntil = 0; controls.autoRotate = false; markInteraction(); });
+  function setCamera(preset) { cameraPreset = preset; userOrbited = false; markInteraction(); frameSelection(); }
+  /** Anatomie : l’éclaté déplace réellement la carrosserie au lieu de la rendre transparente. */
+  function setAnatomy(on) { if (anatomy === Boolean(on)) return; anatomy = Boolean(on); userOrbited = false; markInteraction(); applyPresentation(); frameSelection(); }
+  /** Marges occupées par l’interface, en pixels : la scène couvre tout l’écran, la voiture se cadre dans la zone libre. */
+  function setInsets(insets) {
+    const same = insets && customInsets && ['left', 'right', 'top', 'bottom'].every(side => Math.abs((insets[side] || 0) - (customInsets[side] || 0)) < 2);
+    if (same || (!insets && !customInsets)) return;
+    customInsets = insets ? { left: insets.left || 0, right: insets.right || 0, top: insets.top || 0, bottom: insets.bottom || 0 } : null;
+    frameSelection();
+  }
+  controls.addEventListener('start', () => { cameraMoving = false; introUntil = 0; controls.autoRotate = false; userOrbited = true; markInteraction(); });
   renderer.domElement.addEventListener('keydown', event => {
     markInteraction();
     if (event.key.startsWith('Arrow')) cameraMoving = false;
@@ -410,7 +458,8 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
     // An opaque body occludes hidden organs; its decorative surfaces have no actions.
     if (body?.group.visible && reveal < .4) {
       const cover = ray.intersectObject(body.group, true)[0];
-      if (cover && (!hit || cover.distance < hit.distance)) return null;
+      // Carrosserie démontée : ses pièces se désignent au survol (sans fiche) ; assemblée, elle masque simplement les organes.
+      if (cover && (!hit || cover.distance < hit.distance)) return anatomy && bodyK > .25 ? { component: null, layer: exploded.groupOf(cover.object.userData.assembly), hover: cover.object.userData.label } : null;
     }
     if (hit) {
       const data = hit.object.userData;
@@ -425,10 +474,12 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
     lastHover = performance.now();
     const hit = pickComponent(rayAt(event));
     hoverLabel.hidden = !hit;
-    renderer.domElement.style.cursor = hit ? 'pointer' : 'grab';
-    if (hit) { hoverLabel.textContent = `${pieceLabel(hit.label || hit.hover)} ↗`; hoverLabel.style.left = `${Math.max(12, Math.min(innerWidth - 220, event.clientX + 14))}px`; hoverLabel.style.top = `${event.clientY + 18}px`; }
+    exploded?.highlight(hit?.layer || null);
+    renderer.domElement.style.cursor = hit?.component ? 'pointer' : 'grab';
+    hoverLabel.classList.toggle('is-context', Boolean(hit && !hit.component));
+    if (hit) { hoverLabel.textContent = pieceLabel(hit.label || hit.hover); hoverLabel.style.left = `${Math.max(12, Math.min(innerWidth - 220, event.clientX + 14))}px`; hoverLabel.style.top = `${event.clientY + 18}px`; }
   });
-  renderer.domElement.addEventListener('pointerleave', () => { hoverLabel.hidden = true; });
+  renderer.domElement.addEventListener('pointerleave', () => { hoverLabel.hidden = true; exploded?.highlight(null); });
   renderer.domElement.addEventListener('pointerdown', event => { activePointers.add(event.pointerId); pointerStart = activePointers.size === 1 ? { x: event.clientX, y: event.clientY } : null; });
   renderer.domElement.addEventListener('pointerup', event => {
     const click = pointerStart && activePointers.size === 1 && Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) < 7;
@@ -438,7 +489,7 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
     const bounds = renderer.domElement.getBoundingClientRect();
     const ray = new THREE.Raycaster(); ray.setFromCamera(new THREE.Vector2((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1), camera);
     const hit = pickComponent(ray);
-    if (hit) onSelect(hit.component, hit);
+    if (hit?.component) onSelect(hit.component, hit);
   });
   renderer.domElement.addEventListener('pointercancel', event => { activePointers.delete(event.pointerId); pointerStart = null; });
   const resize = () => { renderer.setSize(host.clientWidth, host.clientHeight); camera.aspect = host.clientWidth / Math.max(host.clientHeight, 1); camera.updateProjectionMatrix(); frameSelection(true); };
@@ -446,14 +497,18 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
   resize(); frameSelection(true);
 
   function render(dt, frame) {
-    const { time, running, phase, power, rotorAngle, motion, charging, recovering, connected = false, tractionActive = false, soc = .62, demoAngle = 0, demoRunning = false, idleAllowed = false, speed = 0 } = frame;
+    const { time, running, phase, power, rotorAngle, motion, charging, recovering, connected = false, tractionActive = false, soc = .62, demoAngle = 0, demoRunning = false, idleAllowed = false, speed = 0, station = true } = frame;
     const currentTarget = currentOn && loaded && !selection && !inside && targetExplosion < .5 ? 1 : 0;
     currentK = reducedMotion ? currentTarget : THREE.MathUtils.damp(currentK, currentTarget, 3.2, dt);
-    explosion = reducedMotion ? targetExplosion : THREE.MathUtils.damp(explosion, targetExplosion, 5, dt);
+    explosion = reducedMotion ? targetExplosion : THREE.MathUtils.damp(explosion, targetExplosion, Math.min(explosionRate, 5), dt);
     drivetrain.setFrame(time, power, running, phase, rotorAngle);
     const active = phase === 'charge' ? charging : phase === 'brake' ? recovering : tractionActive;
     const demonstrating = inside && selection === 'motor';
-    const technicalOpen = !selection ? THREE.MathUtils.smoothstep(explosion, .45, 1) : 0;
+    const technicalOpen = !selection ? THREE.MathUtils.smoothstep(explosion, anatomy ? ANATOMY_SPLIT : .45, 1) : 0;
+    const bodyTarget = anatomy && !selection ? Math.min(1, targetExplosion / ANATOMY_SPLIT) : 0;
+    bodyK = reducedMotion ? bodyTarget : THREE.MathUtils.damp(bodyK, bodyTarget, explosionRate, dt);
+    if (Math.abs(bodyK - bodyTarget) < 1e-4) bodyK = bodyTarget;
+    exploded?.setProgress(bodyK, anatomy ? technicalOpen : 0);
     openProgress = reducedMotion ? (inside ? opening : 0) : THREE.MathUtils.damp(openProgress, inside ? opening : 0, 6, dt);
     motor.setFrame({ time, rotorAngle: demonstrating ? demoAngle : rotorAngle, running: demonstrating ? demoRunning && running : running && motion, power: demonstrating ? .55 : active ? power : 0, mode: demonstrating ? lessonFocus === 'generator' ? 'regen' : 'drive' : phase === 'brake' ? 'regen' : phase === 'charge' ? 'charge' : 'drive', opened: (inside && selection === 'motor') || technicalOpen > 0, progress: technicalOpen || openProgress, focus: lessonFocus });
     battery.setFrame({ time, soc, running, power: active ? power : 0, mode: phase === 'brake' ? 'regen' : phase === 'charge' ? 'charge' : 'drive', opened: (inside && ['battery', 'bms'].includes(selection)) || technicalOpen > 0, progress: technicalOpen || openProgress, focus: selection === 'bms' ? 'bms' : technicalOpen ? 'cooling' : lessonFocus });
@@ -462,8 +517,9 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
     if (technicalOpen > 0) overview.setFrame({ time, dt, running, power: active ? power : 0, mode: phase === 'brake' ? 'regen' : phase === 'charge' ? 'charge' : 'drive', connected, charging, recovering });
     // La borne reste visible débranchée pour montrer où commence le parcours.
     const charger = drivetrain.group.getObjectByName('Borne de recharge');
-    if (charger) { charger.visible = phase === 'charge' && explosion < .1 && !isAssetSelection(); charger.children[2].visible = connected; }
-    const requestedReveal = Math.max(targetReveal, selection ? 0 : THREE.MathUtils.smoothstep(targetExplosion, 0, .4), currentK > .02 ? 1 : 0);
+    if (charger) { charger.visible = station && phase === 'charge' && explosion < .1 && !isAssetSelection(); charger.children[2].visible = connected; }
+    // Anatomie : la carrosserie reste opaque tant qu’elle se démonte, puis s’efface en s’élevant quand les organes s’écartent.
+    const requestedReveal = Math.max(targetReveal, selection ? 0 : anatomy ? THREE.MathUtils.smoothstep(targetExplosion, ANATOMY_SPLIT + .06, .92) : THREE.MathUtils.smoothstep(targetExplosion, 0, .4), currentK > .02 ? 1 : 0);
     reveal = reducedMotion ? requestedReveal : THREE.MathUtils.lerp(reveal, requestedReveal, 1 - Math.exp(-dt * 5));
     if (body?.group) {
       body.group.visible = reveal < 0.997;
@@ -494,15 +550,15 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
     } else if (!inside && isolatedVisibility.size) restoreIsolation();
     if (!inside) {
       for (const child of drivetrain.group.children) {
-        if (body?.wheels.some(w => w.assembly === child)) child.visible = technicalOpen < .12;
-        if (['reduction', 'differential', 'axle', 'subframe'].includes(child.userData.component)) child.visible = technicalOpen < .12 && (reveal >= .015 || Boolean(selection));
+        if (body?.wheels.some(w => w.assembly === child)) child.visible = anatomy || technicalOpen < .12;
+        if (['reduction', 'differential', 'axle', 'subframe'].includes(child.userData.component)) child.visible = technicalOpen < .12 && (reveal >= .015 || Boolean(selection) || (anatomy && explosion > .015));
       }
     }
-    floor.visible = explosion < .7;
+    floor.visible = anatomy || explosion < .7;
     ring.visible = explosion < .08 && !selection;
-    floor.material.opacity = inside ? 0.095 : 0.18;
+    floor.material.opacity = inside ? 0.095 : 0.22 - 0.1 * bodyK;
     groundShadow.visible = explosion < .65 && !inside;
-    groundShadow.material.opacity = .36 * (1 - explosion);
+    groundShadow.material.opacity = .5 * (1 - explosion);
     if (inside && !isAssetSelection()) {
       if (!isolatedVisibility.size) drivetrain.group.children.forEach(child => isolatedVisibility.set(child, child.visible));
       drivetrain.group.children.forEach(child => {
@@ -529,7 +585,7 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
     lightBase.forEach(([light, base]) => { light.intensity = base * (1 - .78 * currentK); });
     if (hemisphere) hemisphere.intensity = hemisphereBase * (1 - .72 * currentK);
     scene.environmentIntensity = .9 * (1 - .74 * currentK);
-    renderer.toneMappingExposure = .92 * (1 - .28 * currentK);
+    renderer.toneMappingExposure = 1 - .28 * currentK;
     ring.visible = ring.visible && currentK < .5;
     if (ghost) {
       ghost.visible = currentK > .01;
@@ -565,6 +621,7 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
     if (renderer.shadowMap.autoUpdate !== wantShadowUpdate) { renderer.shadowMap.autoUpdate = wantShadowUpdate; if (wantShadowUpdate) renderer.shadowMap.needsUpdate = true; }
     controls.update(dt); renderer.render(scene, camera);
     const frameAt = performance.now(); if (lastFrameAt) quality.frame(frameAt - lastFrameAt); lastFrameAt = frameAt;
+    if (resolutionChanged) { resolutionChanged = false; renderer.render(scene, camera); }
   }
   function setPaint(color) {
     paintColor = color;
@@ -592,8 +649,37 @@ export async function createVehicleScene(host, { onSelect = () => {}, reducedMot
     const bounds = host.getBoundingClientRect();
     return { x: bounds.left + (point.x + 1) * bounds.width / 2, y: bounds.top + (1 - point.y) * bounds.height / 2, visible: point.z > -1 && point.z < 1 };
   }
-  return { ready, render, setView, setStudy, setExplosion, setCamera, setFraming, setBackdrop: on => { backdropTarget = on ? 1 : 0; }, setCurrent,
+  // Points d’accroche des légendes de l’éclaté : organes de la chaîne électrique et familles de carrosserie.
+  const frameNode = drivetrain.group;
+  const organNodes = { battery: battery.group, motor: motor.group, inverter: powertrain.groups.inverter, charger: powertrain.groups.charger };
+  const organHome = Object.fromEntries(Object.entries(organNodes).map(([key, node]) => [key, { center: frameNode.worldToLocal(technicalBounds[key].getCenter(new THREE.Vector3())), position: node.position.clone() }]));
+  const tractionCable = overview.cables.find(cable => !cable.id.startsWith('charge')) || overview.cables[0];
+  function anchorWorld(id, target) {
+    if (organNodes[id]) return frameNode.localToWorld(target.copy(organHome[id].center).add(organNodes[id].position).sub(organHome[id].position));
+    if (id === 'bms') return battery.group.localToWorld(target.copy(battery.anchors.bms));
+    if (id === 'hv') return frameNode.localToWorld(tractionCable.curve.getPoint(.5, target));
+    if (id === 'chargePort') { target.set(...LAYOUT.chargePort.center); const shift = exploded?.offsetOf('body_shell'); if (shift) target.add(shift); return frameNode.localToWorld(target); }
+    if (id === 'reduction') return frameNode.localToWorld(target.set(...LAYOUT.reducer.center).add(overview.offsetOf('motor', point)));
+    if (id === 'wheel') { const wheel = body?.wheels.find(w => w.assembly.position.x > 0 && w.assembly.position.z > 0) || body?.wheels[0]; return wheel ? wheel.assembly.getWorldPosition(target) : null; }
+    // Familles de carrosserie : leurs légendes sont à gauche, le point d’accroche se place donc de ce côté.
+    screenLeft.set(-1, 0, 0).transformDirection(camera.matrixWorld);
+    return exploded?.anchor(id, target, screenLeft) || null;
+  }
+  const screenLeft = new THREE.Vector3();
+  const anchorScratch = new THREE.Vector3();
+  /** Position à l’écran (pixels de la page) du point d’accroche d’une pièce ou d’une famille de carrosserie. */
+  function projectAnchor(id) {
+    const world = anchorWorld(id, anchorScratch);
+    if (!world) return { x: 0, y: 0, visible: false };
+    world.project(camera);
+    const bounds = host.getBoundingClientRect();
+    return { x: bounds.left + (world.x + 1) * bounds.width / 2, y: bounds.top + (1 - world.y) * bounds.height / 2, visible: world.z > -1 && world.z < 1 };
+  }
+  /** Vrai quand les pièces ont rejoint la position demandée par le curseur : la légende peut alors s’afficher. */
+  function explodedSettled() { return !exploded || (Math.abs(bodyK - Math.min(1, targetExplosion / ANATOMY_SPLIT)) < .04 && Math.abs(explosion - targetExplosion) < .04); }
+  return { ready, render, setView, setStudy, setExplosion, setAnatomy, setInsets, projectAnchor, explodedSettled, highlightLayer: group => exploded?.highlight(group), explodedMetrics: () => exploded ? { ...exploded.metrics(), bodyK, anatomy } : null,
+    setCamera, setFraming, setBackdrop: on => { backdropTarget = on ? 1 : 0; }, setCurrent,
     /** Mission du col : route toujours visible, pente (rapport, ex. 0,08) et marges de cadrage en pixels (ou null). */
     setRoad: ({ mission = roadMode, grade = gradeTarget, insets = customInsets } = {}) => { const reframe = insets !== customInsets || mission !== roadMode; roadMode = Boolean(mission); gradeTarget = THREE.MathUtils.clamp(Number(grade) || 0, -.2, .2); customInsets = insets; if (reframe) { markInteraction(); frameSelection(); } },
-    roadMetrics: () => ({ ...road.metrics, visibility: roadK, mission: roadMode, grade: gradeK, offset: road.offset, tilt: world.rotation.z }), qualityState: () => ({ level: quality.level, scale: quality.scale, locked: quality.locked, pixelRatio: renderer.getPixelRatio() }), currentMetrics: () => ({ ...current.metrics, visibility: currentK }), projectPart, setPaint, technicalMetrics: () => ({ motor: motor.metrics, battery: battery.metrics, power: powertrain.metrics, overview: overview.metrics }), bodyMetrics: () => body?.metrics ? { ...body.metrics, pieces: (body?.metrics?.meshCount || 147) + (body?.wheels.length || 0), explosion, paint: paintColor.toString(16), wheels: body.wheels.map(({ rotating }) => rotating.rotation.z) } : null, reset: () => { cameraPreset = 'overview'; markInteraction(); frameSelection(); }, renderer, camera, controls, scene, drivetrain };
+    roadMetrics: () => ({ ...road.metrics, visibility: roadK, mission: roadMode, grade: gradeK, offset: road.offset, tilt: world.rotation.z }), qualityState: () => ({ level: quality.level, scale: quality.scale, locked: quality.locked, pixelRatio: renderer.getPixelRatio() }), currentMetrics: () => ({ ...current.metrics, visibility: currentK }), projectPart, setPaint, technicalMetrics: () => ({ motor: motor.metrics, battery: battery.metrics, power: powertrain.metrics, overview: overview.metrics }), bodyMetrics: () => body?.metrics ? { ...body.metrics, pieces: (body?.metrics?.meshCount || 147) + (body?.wheels.length || 0), explosion, paint: paintColor.toString(16), wheels: body.wheels.map(({ rotating }) => rotating.rotation.z) } : null, reset: () => { cameraPreset = 'overview'; userOrbited = false; markInteraction(); frameSelection(); }, renderer, camera, controls, scene, drivetrain };
 }
