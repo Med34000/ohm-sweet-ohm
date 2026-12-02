@@ -1,6 +1,8 @@
 // Modèle pédagogique longitudinal. Paramètres illustratifs, unités SI.
 // 2026-09-30 ≈18:18 (Europe/Zurich) — Codex — OpenAI : transfert instantané partagé par le rendu et les compteurs.
-export const CONFIG = Object.freeze({ mass: 1800, capacityKWh: 60, chargeKW: 11, chargeTimeScale: 120, efficiency: 0.9, recoveryEfficiency: 0.65, maxSpeed: 36, maxAcceleration: 3.2, liftRegen: 1.6, wheelRadius: 0.3235, reduction: (36 / 12) * (37 / 11) });
+// 2026-12-02 ≈08:00 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 : freinage régénératif plus progressif (le trajet de l’énergie
+// reste visible une vingtaine de secondes) et mise en vitesse « launchVehicle » pour le scénario Récupérer.
+export const CONFIG = Object.freeze({ mass: 1800, capacityKWh: 60, chargeKW: 11, chargeTimeScale: 120, efficiency: 0.9, recoveryEfficiency: 0.65, maxSpeed: 36, maxAcceleration: 3.2, liftRegen: 1.6, regenBraking: 1.5, launchKmh: 110, launchBelowKmh: 60, wheelRadius: 0.3235, reduction: (36 / 12) * (37 / 11) });
 const clamp = (x, low, high) => Math.max(low, Math.min(high, x));
 export function createVehicleState() { return { soc: 0.62, speed: 0, consumedKWh: 0, recoveredKWh: 0, chargedKWh: 0, powerKW: 0, rotating: false, charging: false, recovering: false }; }
 
@@ -73,12 +75,29 @@ export function advanceVehicle(state, dt, controls) {
       }
     } else if (controls.mode === 'regen') {
       const strength = clamp(Number(controls.regen) || 0, 0, 1);
-      Object.assign(next, recover(state, next, resistance, strength * 2.8, seconds, oldKinetic));
+      Object.assign(next, recover(state, next, resistance, strength * CONFIG.regenBraking, seconds, oldKinetic));
     }
   }
   next.soc = clamp(next.soc, 0, 1);
   next.rotating = next.speed > 0.01;
   return next;
+}
+
+/**
+ * Met la voiture en vitesse pour le scénario Récupérer : la même accélération que dans Rouler, déroulée d’un coup.
+ * L’énergie de cet élan est donc prélevée dans la batterie et comptée dans le bilan ; rien n’apparaît gratuitement.
+ * Sans effet si la voiture roule déjà plus vite que la vitesse demandée ou si la batterie est vide.
+ */
+export function launchVehicle(state, kmh = CONFIG.launchKmh) {
+  const target = clamp(kmh / 3.6, 0, CONFIG.maxSpeed);
+  if (state.speed >= target || state.soc <= 0) return { ...state };
+  let next = { ...state };
+  for (let step = 0; step < 3000 && next.speed < target && next.soc > 0; step++) {
+    const before = next.speed;
+    next = advanceVehicle(next, 0.05, { mode: 'drive', throttle: 1, running: true });
+    if (next.speed <= before) break;
+  }
+  return { ...next, speed: Math.min(next.speed, target), powerKW: 0, charging: false, recovering: false, rotating: next.speed > 0.01 };
 }
 
 // Freinage par le moteur-générateur : seule la part de ralentissement due au moteur est récupérée.

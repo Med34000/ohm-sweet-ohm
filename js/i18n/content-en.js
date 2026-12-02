@@ -5,6 +5,7 @@
 // main.js) and stays the reference. This file mirrors it, keyed by the same identifiers;
 // tests/i18n.test.js checks that nothing is missing. No values are added here: every figure
 // keeps the wording of the French original ("illustrative", "schematic", and so on).
+// 2026-12-02 ≈07:20 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 : intitulés des chapitres en minuscules.
 
 export const MODES_EN = Object.freeze({
   charge: { kicker: '01 / STORE THE ENERGY', title: 'One cable.<br><em>It all begins.</em>', copy: 'Plug the car in. Electricity arrives through the port and the battery keeps that energy for later. The wheels stay still.', action: 'Discover the battery', route: ['Port · AC', 'Charger', 'Battery · DC'] },
@@ -13,15 +14,15 @@ export const MODES_EN = Object.freeze({
 });
 
 export const STORY_EN = Object.freeze({
-  intro: { kicker: '51 SECONDS TO UNDERSTAND', title: 'How does a car recover energy by slowing down?', text: 'Follow the energy from the plug to the wheels… then from the wheels back to the battery.' },
-  cable: { kicker: '1 · CHARGING', title: 'It all starts with a cable.', text: 'The station sends current from the grid to the car’s charge port.' },
-  chargeur: { kicker: '2 · CONVERSION', title: 'The charger changes the nature of the current.', text: 'The grid supplies alternating current. The on-board charger converts it to direct current to recharge the battery.' },
-  batterie: { kicker: '3 · UNDER THE BODYWORK', title: 'One battery, thousands of cells.', text: 'Each cell stores chemical energy, ready to power the motor.' },
-  motor: { kicker: '4 · AT THE HEART OF THE MOTOR', title: 'How does copper make the wheels turn?', text: 'Three offset currents create a rotating field. It drives the rotor, then the shaft: the wheels receive the motion.' },
-  acceleration: { kicker: '5 · YOU ACCELERATE', title: 'Energy heads for the motor.', text: 'The inverter meters the current, the motor turns it into rotation, and the rear wheels push the car forward.' },
-  allure: { kicker: '6 · STEADY SPEED', title: 'Less power, still energy.', text: 'At a steady pace, the motor still has to overcome air resistance and rolling resistance.' },
-  recuperation: { kicker: '7 · YOU LIFT OFF', title: 'The motor becomes a generator.', text: 'The wheels drive the motor. It slows the car and sends part of the energy back to the battery.' },
-  fin: { kicker: 'THE TAKEAWAY', title: 'No energy is created: it circulates.', text: 'Charge, drive, recover. The rest is yours to discover.' },
+  intro: { kicker: '51 seconds to understand', title: 'How does a car recover energy by slowing down?', text: 'Follow the energy from the plug to the wheels… then from the wheels back to the battery.' },
+  cable: { kicker: '1. Charging', title: 'It all starts with a cable.', text: 'The station sends current from the grid to the car’s charge port.' },
+  chargeur: { kicker: '2. Conversion', title: 'The charger changes the nature of the current.', text: 'The grid supplies alternating current. The on-board charger converts it to direct current to recharge the battery.' },
+  batterie: { kicker: '3. Under the bodywork', title: 'One battery, thousands of cells.', text: 'Each cell stores chemical energy, ready to power the motor.' },
+  motor: { kicker: '4. At the heart of the motor', title: 'How does copper make the wheels turn?', text: 'Three offset currents create a rotating field. It drives the rotor, then the shaft: the wheels receive the motion.' },
+  acceleration: { kicker: '5. You accelerate', title: 'Energy heads for the motor.', text: 'The inverter meters the current, the motor turns it into rotation, and the rear wheels push the car forward.' },
+  allure: { kicker: '6. Steady speed', title: 'Less power, still energy.', text: 'At a steady pace, the motor still has to overcome air resistance and rolling resistance.' },
+  recuperation: { kicker: '7. You lift off', title: 'The motor becomes a generator.', text: 'The wheels drive the motor. It slows the car and sends part of the energy back to the battery.' },
+  fin: { kicker: 'The takeaway', title: 'No energy is created: it circulates.', text: 'Charge, drive, recover. The rest is yours to discover.' },
 });
 
 export const PARTS_EN = Object.freeze({

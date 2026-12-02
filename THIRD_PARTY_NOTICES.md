@@ -94,6 +94,17 @@ L'attribution est également embarquée dans le champ `asset.copyright` du GLB f
 
 La source officielle comporte des logos Khronos et 3D Commerce soumis à des mentions juridiques distinctes. Le pipeline local ne sélectionne pas la plaque, l'emblème intérieur ni les textures qui les portent ; aucun de ces logos n'est intentionnellement redistribué dans les deux dérivés.
 
+## Bricolage Grotesque (police de l’interface)
+
+> Ajouté le 2026-12-02 vers 07:20 (Europe/Zurich) par **Claude (Cowork) — Anthropic, Claude Fable 5.2**.
+
+- **Projet :** [Bricolage Grotesque](https://github.com/ateliertriay/bricolage), dessinée par Mathieu Triay.
+- **Auteurs :** The Bricolage Grotesque Project Authors (© 2022).
+- **Licence :** [SIL Open Font License 1.1](https://openfontlicense.org/). Le texte complet est joint : `assets/fonts/OFL-Bricolage-Grotesque.txt`.
+- **Fichier redistribué :** `assets/fonts/bricolage-grotesque-latin.woff2` (131 548 octets, SHA-256 `a756882d8a7802ebd4663b4544a62ebedafc7227c1c159ab95eea61393af3f8e`), police variable (graisse 200–800, largeur 75–100 %, taille optique 12–96), sous-ensemble latin.
+- **Origine du fichier :** paquet npm `@fontsource-variable/bricolage-grotesque` 5.3.0 (`files/bricolage-grotesque-latin-standard-normal.woff2`), copié sans modification. La police est servie depuis le site lui-même : aucune requête vers un service tiers.
+- **Nom réservé :** aucun nom de police réservé n’est déclaré par les auteurs ; le fichier est redistribué sous son nom d’origine.
+
 ## Intégrité des fichiers diffusés
 
 Empreintes recalculées le 2026-07-18 vers 14:35 (Europe/Zurich). Elles doivent être recalculées après toute nouvelle optimisation.

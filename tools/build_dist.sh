@@ -2,6 +2,7 @@
 # Ohm Sweet Ohm — prépare le dossier `dist/` à mettre en ligne (site statique, aucun build JavaScript).
 # 2026-09-30 ≈19:00 (Europe/Zurich) — Codex — OpenAI.
 # 2026-12-01 ≈22:10 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 : manifeste, icônes, aperçu social, robots.
+# 2026-12-02 ≈07:20 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 : seconde feuille de style, police locale et sa licence.
 # Usage : sh tools/build_dist.sh ; --check vérifie les sources sans construire ou remplacer dist/.
 # Liste autorisée uniquement : application, bibliothèques locales, modèles Web et registre de licences.
 # L’ancien dist/ est conservé dans _archive/dist-builds/ après validation du nouveau dossier.
@@ -33,7 +34,8 @@ if dist.is_symlink() or (dist.exists() and not dist.is_dir()):
 
 # Les sources Blender, archives, outils, tests et exports ne font jamais partie de cette liste.
 files = {
-    Path('index.html'), Path('THIRD_PARTY_NOTICES.md'), Path('css/styles.css'),
+    Path('index.html'), Path('THIRD_PARTY_NOTICES.md'), Path('css/styles.css'), Path('css/overlays.css'),
+    Path('assets/fonts/bricolage-grotesque-latin.woff2'), Path('assets/fonts/OFL-Bricolage-Grotesque.txt'),
     Path('manifest.webmanifest'), Path('robots.txt'), Path('sitemap.xml'),
     *(Path('assets/icons') / name for name in ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png']),
     Path('assets/social/og-image.jpg'),
@@ -110,8 +112,9 @@ try:
         if relative.parts[0] == 'js':
             for url in re.findall(r'["\']((?:/?assets|/?libs|/?css)/[^"\'\r\n]+)["\']', source):
                 reference(url, Path('index.html'), runtime=True)
-    for match in re.finditer(r'url\(\s*(["\']?)(.*?)\1\s*\)', (root / 'css/styles.css').read_text()):
-        reference(match.group(2), Path('css/styles.css'), runtime=True)
+    for sheet in sorted(path for path in files if path.suffix == '.css'):
+        for match in re.finditer(r'url\(\s*(["\']?)(.*?)\1\s*\)', (root / sheet).read_text()):
+            reference(match.group(2), sheet, runtime=True)
     for relative in sorted(path for path in files if path.suffix == '.glb'):
         data = (root / relative).read_bytes()
         magic, version, size = struct.unpack_from('<4sII', data)
