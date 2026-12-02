@@ -220,10 +220,13 @@ function setCurrent(on) {
   state.current = Boolean(on);
   stage?.setCurrent(state.current); syncButtons();
 }
+// Puissance du bandeau : complétée par des espaces de la largeur d’un chiffre, pour que le bandeau ne change pas de
+// largeur à chaque kilowatt (7 → 27 → 116 kW) pendant que le visiteur règle l’allure.
+const steadyKW = value => { const text = formatKW(value); return '\u2007'.repeat(Math.max(0, 3 - text.replace(/\D/g, '').length)) + text; };
 const CURRENT_STATUS = {
-  charge: flow => !state.connected ? [t('status.unplugged'), t('status.unplugged.copy')] : vehicle.soc >= 1 ? [t('status.full'), t('status.full.copy')] : !flow.charging ? [t('status.ready.charge'), t('status.ready.charge.copy')] : [t('status.in', { power: formatKW(flow.powerKW) }), t('status.in.copy')],
-  drive: flow => flow.recovering ? [t('status.produced', { power: formatKW(-flow.powerKW) }), t('status.lift.copy')] : flow.tractionActive ? [t('status.out', { power: formatKW(flow.powerKW) }), t('status.out.copy')] : vehicle.speed > 0.01 ? [t(vehicle.soc >= 1 ? 'status.full' : 'status.coast'), t(vehicle.soc >= 1 ? 'status.coast.full.copy' : 'status.coast.copy')] : [t('status.ready'), t('status.ready.copy')],
-  regen: flow => flow.recovering ? [t('status.produced', { power: formatKW(-flow.powerKW) }), t('status.regen.copy')] : vehicle.speed > 0.01 ? [t('status.noregen'), t(vehicle.soc >= 1 ? 'status.noregen.full.copy' : 'status.noregen.copy')] : [t('status.stopped'), t('status.stopped.copy')],
+  charge: flow => !state.connected ? [t('status.unplugged'), t('status.unplugged.copy')] : vehicle.soc >= 1 ? [t('status.full'), t('status.full.copy')] : !flow.charging ? [t('status.ready.charge'), t('status.ready.charge.copy')] : [t('status.in', { power: steadyKW(flow.powerKW) }), t('status.in.copy')],
+  drive: flow => flow.recovering ? [t('status.produced', { power: steadyKW(-flow.powerKW) }), t('status.lift.copy')] : flow.tractionActive ? [t('status.out', { power: steadyKW(flow.powerKW) }), t('status.out.copy')] : vehicle.speed > 0.01 ? [t(vehicle.soc >= 1 ? 'status.full' : 'status.coast'), t(vehicle.soc >= 1 ? 'status.coast.full.copy' : 'status.coast.copy')] : [t('status.ready'), t('status.ready.copy')],
+  regen: flow => flow.recovering ? [t('status.produced', { power: steadyKW(-flow.powerKW) }), t('status.regen.copy')] : vehicle.speed > 0.01 ? [t('status.noregen'), t(vehicle.soc >= 1 ? 'status.noregen.full.copy' : 'status.noregen.copy')] : [t('status.stopped'), t('status.stopped.copy')],
 };
 // ---- Histoire : scénario guidé (voir js/story.js) ----
 function applyStoryStep(step, index, info = {}) {
@@ -414,13 +417,15 @@ $('story-replay').addEventListener('click', startStory);
 let ledgerShown = '';
 function formatEnergy(kwh) { return kwh < 0.9995 ? `${formatNumber(Math.round(kwh * 1000))} ${t('unit.wh')}` : `${fixed(kwh, 2)} ${t('unit.kwh')}`; }
 function renderLedger() {
-  const summary = summarizeLedger(vehicle), visible = !state.mission && !state.story && state.mode !== 'charge' && summary.consumedKWh > 0.0005;
-  $('energy-ledger').hidden = !visible; $('app').classList.toggle('has-ledger', visible);
+  // La place du bilan est réservée dès qu’on roule ou qu’on récupère, même à zéro : sinon son apparition décalerait
+  // tout le tableau de bord pendant que le visiteur tient le curseur. Sur téléphone, la pastille vide reste masquée (CSS).
+  const summary = summarizeLedger(vehicle), visible = !state.mission && !state.story && state.mode !== 'charge', empty = summary.consumedKWh <= 0.0005;
+  $('energy-ledger').hidden = !visible; $('energy-ledger').classList.toggle('is-empty', empty); $('app').classList.toggle('has-ledger', visible && !empty);
   if (!visible) return;
   const share = Math.round(summary.returnedShare * 100), text = `${formatEnergy(summary.consumedKWh)}|${formatEnergy(summary.recoveredKWh)}|${share}`;
   if (text === ledgerShown) return; ledgerShown = text;
   $('ledger-consumed').textContent = formatEnergy(summary.consumedKWh); $('ledger-recovered').textContent = formatEnergy(summary.recoveredKWh);
-  $('ledger-share').textContent = t('ledger.share', { share }); $('ledger-share').hidden = summary.recoveredKWh <= 0;
+  $('ledger-share').textContent = summary.recoveredKWh > 0 ? t('ledger.share', { share }) : '';
   $('energy-ledger').setAttribute('aria-label', t('ledger.aria', { consumed: fixed(summary.consumedKWh, 2), recovered: fixed(summary.recoveredKWh, 2), share }));
 }
 function formatKW(value) { return value > 0 && value < .05 ? `< ${fixed(0.1, 1)} kW` : `${formatNumber(Math.max(0, value), { maximumFractionDigits: value < 20 ? 1 : 0 })} kW`; }
@@ -468,7 +473,8 @@ function launchForRegen({ always = false } = {}) {
   if (vehicle.speed > 1) announce(t('regen.launched', { speed: Math.round(vehicle.speed * 3.6) }));
 }
 document.querySelectorAll('.scenario').forEach(button => button.addEventListener('click', () => {
-  if (state.home || state.screen !== 'lab') setScreen('lab');
+  // Dans l’étude des liaisons haute tension, ces commandes pilotent la démonstration : on reste dans la fiche.
+  if (state.home || (state.screen !== 'lab' && $('app').dataset.study !== 'hv')) setScreen('lab');
   setMode(button.dataset.mode); setCurrent(true);
   if (button.dataset.mode === 'regen') launchForRegen();
 }));
@@ -639,7 +645,7 @@ function refreshLive() {
   $('charge-hint').textContent = t(state.connected ? vehicle.soc >= 1 ? 'charge.hint.full' : 'charge.hint.on' : 'charge.hint.off');
   $('regen-hint').textContent = t(moving ? flow.recovering ? 'regen.hint.on' : vehicle.soc >= 1 ? 'regen.hint.full' : 'regen.hint.more' : 'regen.hint.still');
   // « Relancer » ne s’affiche qu’à l’arrêt : il faut de l’élan pour avoir quelque chose à récupérer.
-  if ($('drive-again').hidden !== moving) $('drive-again').hidden = moving;
+  if ($('drive-again').hidden !== moving) { $('drive-again').hidden = moving; $('regen-interaction').classList.toggle('is-stopped', !moving); }
   // Rouler : la pédale fixe une allure visée ; au-dessus de cette allure, le moteur retient la voiture et recharge.
   const driveHint = state.mode !== 'drive' ? '' : vehicle.recovering ? t('drive.hint.lift') : state.throttle > 0 ? t('drive.hint.target', { speed: Math.round(state.throttle * CONFIG.maxSpeed * 3.6) }) : t('drive.hint.start');
   if ($('drive-hint').textContent !== driveHint) $('drive-hint').textContent = driveHint;
