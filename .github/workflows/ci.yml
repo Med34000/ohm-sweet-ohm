@@ -1,0 +1,26 @@
+# Ohm Sweet Ohm — vérifications automatiques à chaque envoi et à chaque demande de fusion.
+# 2026-12-01 ≈22:10 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Tests et contrôle de publication
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Aucune dépendance à installer : le projet n’utilise que Node.js et Python 3 fournis par la machine.
+      - name: Tests (node --test)
+        run: npm test
+      - name: Contrôle du dossier de publication (références, GLB, syntaxe)
+        run: npm run build:check

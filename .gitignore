@@ -1,0 +1,10 @@
+# Ohm Sweet Ohm — fichiers locaux à ne pas versionner.
+.DS_Store
+node_modules/
+__pycache__/
+*.py[cod]
+
+# Dossier de publication généré par `npm run build`, et ses anciennes versions.
+dist/
+.dist-staging-*/
+_archive/

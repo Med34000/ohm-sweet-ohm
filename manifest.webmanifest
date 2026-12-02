@@ -1,0 +1,37 @@
+{
+  "name": "Ohm Sweet Ohm — L’électrique, de l’intérieur",
+  "short_name": "Ohm Sweet Ohm",
+  "description": "Simulation 3D pédagogique : suis l’énergie dans une voiture électrique, de la recharge aux roues, puis des roues à la batterie.",
+  "lang": "fr",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f3f3ef",
+  "theme_color": "#f3f3ef",
+  "categories": [
+    "education",
+    "science"
+  ],
+  "icons": [
+    {
+      "src": "assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

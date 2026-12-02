@@ -1,0 +1,13 @@
+# Ohm Sweet Ohm — déploiement Netlify depuis le dépôt (facultatif).
+# 2026-12-01 ≈22:10 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2.
+#
+# Ce fichier ne sert que si le site Netlify est relié au dépôt GitHub : chaque fusion sur `main`
+# reconstruit alors `dist/` et le publie, et chaque demande de fusion reçoit une adresse d’aperçu.
+# Un dépôt manuel du dossier `dist/` (glisser-déposer) continue de fonctionner sans lui.
+# Les en-têtes HTTP sont écrits dans `dist/_headers` par tools/build_dist.sh.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"

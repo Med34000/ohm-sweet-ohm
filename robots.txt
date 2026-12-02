@@ -1,0 +1,5 @@
+# Ohm Sweet Ohm — site public, sans compte ni suivi.
+User-agent: *
+Allow: /
+
+Sitemap: https://ohm-sweet-ohm.netlify.app/sitemap.xml
