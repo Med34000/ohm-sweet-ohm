@@ -119,3 +119,17 @@ test('hors de l’anglais, le contenu d’origine est renvoyé tel quel', async 
   assert.deepEqual(stopCopy('drive', { id: 'motor', label: 'Moteur', detail: 'courant → rotation' }), { label: 'Moteur', detail: 'courant → rotation' });
   assert.equal(pieceLabel('Disque de frein'), 'Disque de frein');
 });
+
+// 2026-12-02 ≈09:05 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 :
+// le tableau de bord d’Énergie réserve deux lignes au texte d’aide (environ 196 px à côté du curseur sur un écran de
+// 1440 px). Un texte plus long passerait à trois lignes : ce garde-fou le signale avant la mise en ligne.
+test('les textes d’aide d’Énergie tiennent dans la place réservée du tableau de bord', () => {
+  const limits = { 'drive.hint.': 56, 'regen.hint.': 60, 'charge.hint.': 72 };
+  for (const [name, table] of [['fr', FR], ['en', EN]]) {
+    for (const [prefix, limit] of Object.entries(limits)) {
+      const keys = Object.keys(table).filter(key => key.startsWith(prefix));
+      assert.ok(keys.length >= 3, `${name} : textes ${prefix}* présents`);
+      for (const key of keys) { const text = table[key].replace('{speed}', '130'); assert.ok(text.length <= limit, `${name} ${key} : ${text.length} caractères, ${limit} au plus`); }
+    }
+  }
+});
