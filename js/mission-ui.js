@@ -3,6 +3,7 @@
 //
 // Ce module ne connaît que le DOM de la mission. Le déroulement (départ, arrivée, sortie), la
 // simulation et la scène 3D restent dans main.js ; les calculs dans js/mission.js.
+// 2026-12-02 ≈07:20 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 : disposition compacte étendue aux tablettes tenues debout.
 import { t, fixed, formatNumber } from './i18n/index.js';
 import { PROFILE_BOX, profilePaths, profilePoint, profileSections, missionHint, missionReadout, pedalToKmh, formatDuration, starString } from './mission.js';
 
@@ -131,7 +132,7 @@ export function createMissionUI(route) {
   }
   /** Marges de cadrage (pixels du canvas) : la voiture se place entre le profil et les commandes. */
   function insets() {
-    const scene = $('scene').getBoundingClientRect(), mobile = innerWidth < 760;
+    const scene = $('scene').getBoundingClientRect(), mobile = matchMedia('(max-width: 760px), (max-width: 1100px) and (orientation: portrait)').matches;
     const below = element => (element && !element.hidden ? element.getBoundingClientRect() : null);
     const profile = below($('mission-profile')), hud = below($('mission-hud')), drive = below($('mission-drive'));
     const top = Math.max(profile ? profile.bottom : 0, mobile && hud ? hud.bottom : 0) - scene.top + 14;

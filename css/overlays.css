@@ -1,0 +1,313 @@
+/* Ohm Sweet Ohm — histoire guidée, mission du col, défis, dialogues et chargement.
+   2026-12-02 ≈ 07:20 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2 : refonte visuelle.
+   Ces écrans se jouent tous dans le studio de nuit : ils partagent les mêmes panneaux de verre sombre. */
+
+.story-overlay, .mission-overlay { position: absolute; inset: 0; z-index: 11; pointer-events: none; color: var(--mist); }
+.mission-overlay > * { pointer-events: auto; }
+.app:is(.story-mode, .mission-mode) :is(.nav, .header-tools, .story, .console, .footer, .callouts, .orbit-hint, .detail-sheet, .challenge) { display: none; }
+.app.mission-mode .current-legend { display: none; }
+
+/* Verre sombre commun */
+.story-hud, .mission-profile, .mission-pedal, .mission-card, .mission-ledger > div {
+  background: rgba(11, 20, 28, .74); border: 1px solid rgba(238, 243, 245, .14);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+
+/* ---- Histoire ---- */
+.story-progress { position: absolute; top: calc(var(--header) + 4px); left: var(--edge); right: var(--edge); display: flex; gap: 6px; pointer-events: auto; }
+.story-progress button { flex: 1; min-width: 0; height: 28px; display: flex; align-items: center; }
+.story-progress i { position: relative; display: block; width: 100%; height: 3px; border-radius: 2px; background: rgba(238, 243, 245, .22); overflow: hidden; transition: background-color .2s; }
+.story-progress i.done { background: var(--ohm); }
+.story-progress i.on::after { content: ""; position: absolute; inset: 0; background: var(--ohm); transform-origin: left; animation: sv-fill var(--dur, 6s) linear forwards; }
+.story-progress button:hover i { background: rgba(238, 243, 245, .45); }
+.story-progress button:hover i.done { background: #e2ffb0; }
+.story-overlay.paused .story-progress i.on::after { animation-play-state: paused; }
+.story-skip, .story-pause { position: absolute; top: 14px; pointer-events: auto; }
+.story-skip { right: var(--edge); gap: 8px; background: rgba(238, 243, 245, .1); color: var(--mist); border: 1px solid rgba(238, 243, 245, .16); }
+.story-skip:hover { background: rgba(238, 243, 245, .2); }
+.story-skip .icon { width: 16px; height: 16px; }
+.story-pause { right: calc(var(--edge) + 112px); }
+.mission-overlay .story-pause { right: calc(var(--edge) + 124px); }
+
+.story-card { position: absolute; bottom: 44px; left: 50%; transform: translateX(-50%); width: min(780px, calc(100% - 48px)); text-align: center; pointer-events: none; transition: opacity .8s; }
+.story-card.swap { animation: sv-in .7s var(--ease); }
+.story-card.clip-out { opacity: 0; }
+.sv-kicker { display: block; margin-bottom: 8px; font-size: 14px; font-weight: 560; color: var(--ohm); }
+.sv-title { margin-bottom: 10px; font-size: clamp(28px, 3.3vw, 46px); font-weight: 680; font-stretch: 82%; line-height: 1; letter-spacing: -.02em; text-wrap: balance; }
+.sv-text { margin: 0 auto; max-width: 56ch; font-size: 17px; line-height: 1.5; color: #c5d2d9; text-wrap: pretty; }
+.story-end { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 22px; pointer-events: auto; }
+.story-ghost { background: rgba(238, 243, 245, .1); color: var(--mist); border: 1px solid rgba(238, 243, 245, .16); padding: 0 20px; }
+.story-ghost:hover { background: rgba(238, 243, 245, .2); }
+
+.story-hud { position: absolute; top: calc(var(--header) + 46px); left: var(--edge); display: grid; gap: 14px; min-width: 164px; padding: 16px 18px; border-radius: 20px; pointer-events: none; transition: opacity .6s, border-color .4s, box-shadow .4s; }
+.story-hud small { display: block; margin-bottom: 2px; font-size: 12.5px; color: var(--haze); white-space: nowrap; }
+.story-hud b { font-size: 30px; font-weight: 660; font-stretch: 78%; line-height: 1; color: var(--mist); font-variant-numeric: tabular-nums; }
+.story-hud b em { margin-left: 5px; font-size: 13px; font-style: normal; font-weight: 500; font-stretch: 100%; color: var(--haze); }
+.story-hud.producing { border-color: rgba(206, 250, 131, .5); box-shadow: 0 0 30px rgba(206, 250, 131, .2); }
+.story-hud.producing #hud-kw-label { color: var(--ohm); }
+.app.story-mode .current-legend { top: calc(var(--header) + 44px); }
+.app.story-mode .current-reading { display: none; }
+.app.story-final :is(.current-legend, .story-hud, .story-pause), .app.clip :is(.story-skip, .story-pause, .story-end) { display: none; }
+.app.story-nohud .story-hud { opacity: 0; }
+
+/* ---- Mission « Le col de l’Ohm » ---- */
+.mission-profile { position: absolute; top: calc(var(--header) + 10px); left: 50%; transform: translateX(-50%); width: min(720px, calc(100% - 480px)); padding: 14px 18px 10px; border-radius: 20px; }
+.mission-profile-plot { position: relative; height: 80px; }
+.mission-profile-plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#mission-done { stroke: var(--ohm); }
+.mission-zone { fill: #ffad3a; opacity: .12; }
+.mission-marks { position: absolute; inset: 0; pointer-events: none; }
+.mission-mark { position: absolute; top: -4px; transform: translateX(-50%); min-width: 24px; padding: 2px 5px; border: 1px solid rgba(238, 243, 245, .25); border-radius: 999px; background: var(--night); color: var(--haze); font-size: 11px; font-weight: 640; line-height: 1.2; text-align: center; font-variant-numeric: tabular-nums; transition: color .3s, border-color .3s, background-color .3s; }
+.mission-mark.slow { border-color: rgba(255, 173, 58, .6); color: #ffcf8a; }
+.mission-mark.here { border-color: var(--ohm); background: var(--ohm); color: var(--ohm-ink); }
+.mission-mark.summit { top: auto; transform: translate(-50%, 60%); border: 0; background: none; color: var(--mist); font-size: 12px; white-space: nowrap; text-shadow: 0 0 6px var(--night); }
+.mission-mark.summit.here { background: none; color: var(--ohm); }
+.mission-car { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--mist); border: 2px solid var(--night); box-shadow: 0 0 0 2px rgba(238, 243, 245, .6), 0 0 14px var(--mist); transition: left .12s linear, top .12s linear, background-color .3s, box-shadow .3s; }
+.mission-car[data-flow="drive"] { background: #ffad3a; box-shadow: 0 0 0 2px rgba(255, 173, 58, .6), 0 0 16px #ffad3a; }
+.mission-car[data-flow="regen"] { background: var(--ohm); box-shadow: 0 0 0 2px rgba(206, 250, 131, .6), 0 0 16px var(--ohm); }
+.mission-car[data-flow="brake"] { background: #ff5a36; box-shadow: 0 0 0 2px rgba(255, 90, 54, .6), 0 0 16px #ff5a36; }
+.mission-profile-meta { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; font-size: 13px; color: var(--haze); font-variant-numeric: tabular-nums; }
+.mission-profile-meta span:nth-child(2) { font-weight: 640; color: var(--mist); }
+
+.mission-hud { top: calc(var(--header) + 10px); min-width: 196px; }
+.mission-limit { display: inline-block; margin-left: 6px; padding: 1px 8px; border: 1px solid #ff8a75; border-radius: 999px; color: #ffc9bd !important; font-size: 11.5px !important; font-style: normal; transition: background-color .2s, color .2s; }
+.mission-limit.over { background: #ff5a36; border-color: #ff5a36; color: #fff !important; }
+.mission-power-bar { position: relative; display: block; height: 5px; margin-top: 9px; border-radius: 3px; background: rgba(238, 243, 245, .14); }
+.mission-power-bar::after { content: ""; position: absolute; left: 50%; top: -3px; width: 1px; height: 11px; background: rgba(238, 243, 245, .5); }
+.mission-power-bar i { position: absolute; top: 0; bottom: 0; left: 50%; width: 0; border-radius: 3px; background: #ffad3a; transition: width .15s linear, left .15s linear, background-color .3s; }
+.mission-hud[data-flow="regen"] { border-color: rgba(206, 250, 131, .5); box-shadow: 0 0 30px rgba(206, 250, 131, .2); }
+.mission-hud[data-flow="regen"] #mission-power-label { color: var(--ohm); }
+.mission-hud[data-flow="regen"] .mission-power-bar i { background: var(--ohm); }
+.mission-hud[data-flow="brake"] { border-color: rgba(255, 90, 54, .6); box-shadow: 0 0 30px rgba(255, 90, 54, .2); }
+.mission-hud[data-flow="brake"] #mission-power-label { color: #ff8a6e; }
+.mission-hud[data-flow="brake"] .mission-power-bar i { background: #ff5a36; }
+.mission-hud[data-flow="drive"] #mission-power-label { color: #ffc474; }
+
+.mission-drive { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); width: min(720px, calc(100% - 48px)); display: grid; gap: 12px; }
+.mission-hint { min-height: 46px; display: flex; align-items: flex-end; justify-content: center; text-align: center; font-size: 17px; font-weight: 520; line-height: 1.35; color: var(--mist); text-wrap: balance; text-shadow: 0 1px 14px var(--night); }
+.mission-hint[data-tone="warn"] { color: #ffd29a; }
+.mission-hint[data-tone="good"] { color: var(--ohm); }
+.mission-drive[data-flow="brake"] .mission-hint { color: #ffab94; }
+.mission-pedal { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 26px; transition: border-color .3s, box-shadow .3s; }
+.mission-pedal:focus-within { border-color: rgba(206, 250, 131, .55); box-shadow: 0 0 0 3px rgba(206, 250, 131, .14); }
+.mission-step { flex: none; width: 48px; height: 48px; border-radius: 50%; background: rgba(238, 243, 245, .1); color: var(--mist); font-size: 24px; line-height: 1; transition: background-color .2s, transform .2s var(--ease); }
+.mission-step:hover { background: rgba(238, 243, 245, .2); }
+.mission-step:active { transform: scale(.93); }
+.mission-pedal-track { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; font-size: 13.5px; color: var(--haze); }
+.mission-pedal-track input { flex: 1; min-width: 0; height: 44px; --on: var(--ohm); --track: rgba(238, 243, 245, .2); }
+.mission-pedal-track input:focus-visible { outline: none; }
+.mission-pedal output { flex: none; min-width: 160px; text-align: right; font-size: 14.5px; font-weight: 560; color: var(--mist); font-variant-numeric: tabular-nums; }
+.mission-ledger { display: flex; justify-content: center; gap: 8px; }
+.mission-ledger > div { display: flex; align-items: baseline; gap: 8px; padding: 7px 14px; border-radius: 999px; font-size: 13px; color: var(--haze); white-space: nowrap; }
+.mission-ledger dt::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: #ffad3a; }
+.mission-ledger [data-kind="recovered"] dt::before { background: var(--ohm); }
+.mission-ledger [data-kind="friction"] dt::before { background: #ff5a36; }
+.mission-ledger dd { color: var(--mist); font-weight: 640; font-variant-numeric: tabular-nums; }
+
+.mission-card { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -46%); width: min(580px, calc(100% - 28px)); max-height: calc(100dvh - 120px); overflow-y: auto; scrollbar-width: thin; padding: 32px 34px 26px; border-radius: 30px; background: rgba(11, 20, 28, .9); box-shadow: 0 30px 90px rgba(0, 0, 0, .5); text-align: center; animation: mission-in .55s var(--ease); }
+.mission-card h2 { margin: 4px 0 12px; font-size: clamp(28px, 3vw, 38px); font-weight: 680; font-stretch: 82%; line-height: 1; letter-spacing: -.02em; text-wrap: balance; }
+.mission-card > p { margin: 0 auto 14px; max-width: 48ch; font-size: 16px; line-height: 1.5; color: #c5d2d9; text-wrap: pretty; }
+.mission-goals { margin: 18px 0 14px; display: grid; gap: 6px; text-align: left; }
+.mission-goals li { position: relative; padding: 11px 14px 11px 44px; border-radius: 16px; background: rgba(238, 243, 245, .06); font-size: 15px; line-height: 1.4; color: #d5dfe4; }
+.mission-goals li::before { content: ""; position: absolute; left: 15px; top: 13px; width: 16px; height: 16px; background: var(--ohm); clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
+.mission-controls-note { font-size: 13.5px !important; color: var(--haze) !important; }
+@media (hover: none) { .mission-controls-note { display: none; } }
+.mission-actions { margin-top: 20px; }
+.mission-note { display: block; margin-top: 18px; font-size: 12px; line-height: 1.5; color: var(--haze); }
+.mission-result { width: min(660px, calc(100% - 28px)); padding-top: 26px; }
+.mission-result h2 { margin-bottom: 6px; }
+.mission-stars { display: flex; justify-content: center; gap: 10px; margin-bottom: 6px; font-size: 36px; line-height: 1; }
+.mission-stars span { color: rgba(238, 243, 245, .16); }
+.mission-stars span.on { color: var(--ohm); text-shadow: 0 0 24px rgba(206, 250, 131, .5); animation: star-pop .5s cubic-bezier(.2, 1.6, .4, 1) var(--delay, 0s) backwards; }
+.mission-result-sub { font-size: 15px !important; font-weight: 560; color: var(--ohm) !important; }
+.mission-battery { display: flex; justify-content: center; align-items: stretch; gap: 14px; margin: 4px 0 16px; }
+.mission-battery span { position: relative; flex: 1; max-width: 160px; display: grid; gap: 6px; padding: 12px 14px 10px; border-radius: 16px; background: rgba(238, 243, 245, .06); text-align: left; }
+.mission-battery span + span::before { content: ""; position: absolute; left: -11px; top: 50%; width: 8px; height: 1px; background: var(--haze); }
+.mission-battery b { font-size: 24px; font-weight: 660; font-stretch: 80%; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mission-battery i { position: relative; display: block; height: 5px; border-radius: 3px; background: rgba(238, 243, 245, .14); overflow: hidden; }
+.mission-battery i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--level, 0%); border-radius: 3px; background: #9fb4c0; transition: width .9s var(--ease) .3s; }
+.mission-battery span:nth-child(2) i::after { background: #ffad3a; }
+.mission-battery span:nth-child(3) i::after { background: var(--ohm); }
+.mission-battery small { font-size: 12.5px; color: var(--haze); }
+.mission-rows { margin-bottom: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; text-align: left; border-top: 1px solid rgba(238, 243, 245, .1); }
+.mission-rows > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 2px; border-bottom: 1px solid rgba(238, 243, 245, .1); }
+.mission-rows dt { font-size: 14.5px; color: var(--mist); }
+.mission-rows dt small { display: block; margin-top: 1px; font-size: 12px; color: var(--haze); }
+.mission-rows dd { font-size: 17px; font-weight: 660; font-stretch: 86%; color: #ffc474; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mission-rows [data-kind="recovered"] dd { color: var(--ohm); }
+.mission-rows [data-kind="friction"] dd { color: #ff9c85; }
+.mission-rows [data-kind="net"] dd { color: var(--mist); }
+.mission-insight { font-size: 15px !important; text-align: left; max-width: none !important; }
+.mission-checks { margin: 12px 0 8px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.mission-checks li { display: flex; align-items: center; gap: 6px; padding: 6px 13px; border-radius: 999px; border: 1px solid rgba(238, 243, 245, .14); font-size: 13px; color: var(--haze); }
+.mission-checks li.done { border-color: rgba(206, 250, 131, .45); color: var(--ohm); }
+.mission-advice { font-size: 14px !important; color: var(--haze) !important; }
+
+/* ---- Défis : même colonne que le texte d’accompagnement ---- */
+.challenge { position: absolute; z-index: 7; left: var(--edge); top: calc(var(--header) + 5vh); width: min(400px, 34vw); max-height: calc(100dvh - var(--header) - 5vh - 28px); overflow-y: auto; scrollbar-width: thin; display: grid; gap: 14px; }
+.challenge h2 { font-size: clamp(30px, 2.9vw, 42px); font-weight: 680; font-stretch: 84%; line-height: 1; letter-spacing: -.022em; text-wrap: balance; }
+.challenge-menu { display: grid; gap: 12px; }
+.challenge-card { position: relative; display: grid; gap: 6px; padding: 20px 22px; border-radius: 26px; text-align: left; background: var(--surface); border: 1px solid var(--stroke); overflow: hidden; transition: transform .3s var(--ease), box-shadow .3s; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+.challenge-card:hover { transform: translateY(-2px); box-shadow: var(--lift); }
+.challenge-card strong { font-size: 24px; font-weight: 680; font-stretch: 84%; line-height: 1.05; }
+.challenge-card > span:not(.challenge-card-art) { font-size: 15.5px; line-height: 1.45; color: var(--fg-soft); }
+.challenge-card small { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; color: var(--fg-soft); }
+.challenge-card small b { font-weight: 640; color: var(--energy); }
+.challenge-card em { justify-self: start; margin-top: 8px; padding: 10px 18px; border-radius: 999px; background: var(--control); font-size: 15px; font-style: normal; font-weight: 600; }
+.challenge-card.featured { padding-bottom: 26px; background: var(--night); border-color: transparent; color: var(--mist); }
+.challenge-card.featured > span:not(.challenge-card-art), .challenge-card.featured small { color: var(--haze); }
+.challenge-card.featured small b { color: var(--ohm); }
+.challenge-card.featured em { background: var(--ohm); color: var(--ohm-ink); }
+.challenge-card.featured > :not(.challenge-card-art) { position: relative; }
+.challenge-card-art { position: absolute; inset: auto 0 0 0; height: 64px; pointer-events: none; }
+.challenge-card-art svg { display: block; width: 100%; height: 100%; fill: rgba(206, 250, 131, .1); stroke: rgba(206, 250, 131, .5); stroke-width: 1; vector-effect: non-scaling-stroke; }
+#challenge-quiz { display: grid; gap: 12px; padding: 20px 22px 22px; border-radius: 26px; background: var(--surface); border: 1px solid var(--stroke); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+#challenge-quiz h2 { font-size: 26px; font-stretch: 86%; line-height: 1.08; }
+.challenge-back { justify-self: start; text-decoration: none !important; margin-left: -4px; }
+.challenge-progress { font-size: 13.5px; color: var(--fg-soft); font-variant-numeric: tabular-nums; }
+.challenge-answers { display: grid; gap: 6px; }
+.challenge-answers button { min-height: 48px; padding: 10px 16px; border-radius: 16px; background: var(--control); font-size: 15.5px; line-height: 1.35; text-align: left; transition: background-color .2s; }
+.challenge-answers button:hover:not(:disabled) { background: var(--control-hover); }
+.challenge-answers button:disabled { cursor: default; color: var(--fg-soft); }
+.challenge-answers button.correct { background: var(--ohm); color: var(--ohm-ink); font-weight: 600; }
+.challenge-answers button.wrong { background: #ffd9cf; color: #7a1f0c; }
+#challenge-feedback { font-size: 15.5px; line-height: 1.5; color: var(--fg-soft); min-height: 1.5em; }
+#challenge-next { justify-self: start; }
+
+/* ---- Dialogues ---- */
+.about-dialog { width: min(640px, calc(100% - 28px)); max-height: 86dvh; padding: 36px; border: 0; border-radius: 30px; background: var(--paper); color: var(--ink); box-shadow: 0 30px 100px rgba(15, 27, 36, .3); font-family: var(--font); }
+.about-dialog::backdrop { background: rgba(11, 20, 28, .5); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+.about-dialog .close-button { position: absolute; top: 16px; right: 16px; background: rgba(15, 27, 36, .06); border: 0; color: var(--ink); }
+.about-dialog h2 { font-size: 38px; font-weight: 680; font-stretch: 82%; line-height: 1; letter-spacing: -.02em; margin-bottom: 14px; }
+.about-dialog h3 { margin-top: 24px; margin-bottom: 4px; font-size: 17px; font-weight: 660; }
+.about-dialog p, .about-dialog li, .about-dialog > a { font-size: 15px; line-height: 1.6; color: var(--slate); }
+.about-dialog ul { display: grid; gap: 4px; }
+.about-dialog a { color: var(--ink); text-underline-offset: 3px; text-decoration-color: rgba(15, 27, 36, .3); }
+.about-dialog a:hover { text-decoration-color: var(--volt); }
+.about-signature { margin-top: 26px; font-size: 12.5px !important; }
+.keys-dialog { width: min(440px, calc(100% - 28px)); }
+.keys-list { display: grid; }
+.keys-list > div { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid rgba(15, 27, 36, .08); }
+.keys-list dt { display: flex; gap: 5px; flex: none; }
+.keys-list dd { font-size: 15px; color: var(--slate); text-align: right; }
+kbd { display: inline-grid; place-items: center; min-width: 32px; height: 30px; padding: 0 9px; border: 1px solid rgba(15, 27, 36, .2); border-bottom-width: 2px; border-radius: 9px; background: #fff; color: var(--ink); font: 640 13.5px/1 var(--font); }
+
+/* ---- Chargement ---- */
+.loader { position: absolute; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: center; gap: 6px; background: var(--porcelain); color: var(--ink); text-align: center; transition: opacity .6s; }
+.loader.ready { opacity: 0; pointer-events: none; }
+.loader-mark { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 14px; border-radius: 22px; background: var(--ohm); color: var(--ohm-ink); }
+.loader-mark .icon { width: 38px; height: 38px; stroke-width: 2.3; }
+.loader p { font-size: 22px; font-weight: 640; font-stretch: 86%; }
+.loader small { font-size: 14px; color: var(--slate); font-variant-numeric: tabular-nums; }
+.loader-bar { display: block; width: 200px; height: 4px; margin-top: 16px; border-radius: 2px; background: rgba(15, 27, 36, .1); overflow: hidden; }
+.loader-bar i { display: block; width: 6%; height: 100%; border-radius: 2px; background: var(--ink); transition: width .35s ease-out; }
+.loader .button { margin-top: 14px; }
+
+@keyframes mission-in { from { opacity: 0; transform: translate(-50%, -42%); } to { opacity: 1; transform: translate(-50%, -46%); } }
+@keyframes star-pop { from { opacity: 0; transform: scale(.2) rotate(-25deg); } to { opacity: 1; transform: none; } }
+@keyframes sv-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes sv-in { from { opacity: 0; transform: translate(-50%, 12px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+@media (min-width: 761px) and (max-width: 1240px) and (orientation: landscape), (min-width: 1101px) and (max-width: 1240px) {
+  .mission-profile { width: min(620px, calc(100% - 440px)); }
+  .challenge { width: min(340px, 36vw); }
+}
+
+@media (max-width: 760px), (max-width: 1100px) and (orientation: portrait) {
+  .story-progress { gap: 4px; }
+  .story-skip { top: 8px; }
+  .story-pause { top: 8px; right: calc(var(--edge) + 104px); }
+  .mission-overlay .story-pause { right: calc(var(--edge) + 116px); }
+  .story-card { bottom: 26px; width: calc(100% - 32px); }
+  .sv-kicker { font-size: 13px; margin-bottom: 6px; }
+  .sv-title { font-size: 27px; font-stretch: 80%; margin-bottom: 8px; }
+  .sv-text { font-size: 15px; line-height: 1.42; }
+  .story-end { gap: 6px; margin-top: 16px; }
+  .story-end .button { min-height: 46px; padding: 0 18px; font-size: 15px; }
+  .story-hud { top: calc(var(--header) + 40px); left: var(--edge); right: var(--edge); min-width: 0; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; padding: 10px 14px; border-radius: 18px; }
+  .story-hud small { font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
+  .story-hud b { font-size: 22px; }
+  .story-hud b em { font-size: 11.5px; margin-left: 3px; }
+  .app.story-mode .current-legend { display: none; }
+
+  .mission-profile { top: calc(var(--header) + 4px); left: 10px; right: 10px; transform: none; width: auto; padding: 10px 14px 8px; border-radius: 18px; }
+  .mission-profile-plot { height: 54px; }
+  .mission-profile-meta { margin-top: 8px; font-size: 12px; }
+  .mission-mark { font-size: 10px; padding: 1px 4px; min-width: 20px; }
+  .mission-mark.summit { font-size: 11px; }
+  .mission-hud { top: calc(var(--header) + 112px); left: 10px; right: 10px; }
+  .mission-hud > div { min-width: 0; }
+  .mission-limit { font-size: 10.5px !important; padding: 0 5px; margin-left: 3px; }
+  .mission-power-bar { margin-top: 6px; }
+  .mission-drive { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); width: calc(100% - 20px); gap: 8px; }
+  .mission-hint { min-height: 40px; font-size: 15px; }
+  .mission-pedal { flex-wrap: wrap; gap: 4px 8px; padding: 8px 10px; border-radius: 24px; }
+  .mission-pedal-track span { display: none; }
+  .mission-pedal output { order: -1; flex-basis: 100%; min-width: 0; text-align: center; font-size: 14px; }
+  .mission-ledger { gap: 5px; }
+  .mission-ledger > div { flex: 1; flex-direction: column; align-items: center; gap: 1px; padding: 7px 4px; border-radius: 16px; font-size: 11.5px; white-space: normal; text-align: center; line-height: 1.25; }
+  .mission-ledger dt::before { width: 7px; height: 7px; margin-right: 4px; }
+  .mission-ledger dd { font-size: 13.5px; }
+  .mission-card { top: calc(var(--header) + 4px); left: 10px; right: 10px; transform: none; width: auto; max-height: calc(100dvh - var(--header) - 14px); padding: 24px 20px 20px; border-radius: 26px; animation: none; }
+  #mission-brief { top: calc(var(--header) + 100px); max-height: calc(100dvh - var(--header) - 110px); }
+  .mission-card h2 { font-size: 27px; }
+  .mission-card > p { font-size: 15px; line-height: 1.45; }
+  .mission-goals li { font-size: 14px; padding: 10px 12px 10px 40px; }
+  .mission-battery { gap: 10px; }
+  .mission-battery span { padding: 9px 10px 8px; }
+  .mission-battery span + span::before { left: -9px; width: 6px; }
+  .mission-battery b { font-size: 19px; }
+  .mission-rows { grid-template-columns: 1fr; margin-bottom: 10px; }
+
+  .challenge { left: 12px; right: 12px; top: calc(var(--header) + 6px); width: auto; max-height: calc(100dvh - var(--header) - var(--tabbar) - 18px); gap: 10px; }
+  .challenge h2 { font-size: 32px; font-stretch: 80%; }
+  .challenge-card { padding: 16px 18px; border-radius: 22px; background: var(--surface-solid); }
+  .challenge-card strong { font-size: 21px; }
+  .challenge-card > span:not(.challenge-card-art) { font-size: 15px; }
+  #challenge-quiz { background: var(--surface-solid); padding: 16px 18px 18px; border-radius: 22px; }
+  #challenge-quiz h2 { font-size: 23px; }
+  .about-dialog { padding: 28px 22px; border-radius: 26px; }
+  .about-dialog h2 { font-size: 32px; }
+}
+
+/* Téléphone tenu couché : histoire, mission et défis sur très peu de hauteur. */
+@media (max-height: 520px) and (orientation: landscape) and (min-width: 761px) {
+  .story-progress { top: calc(var(--header) - 8px); }
+  .story-skip, .story-pause { top: 8px; }
+  .story-hud { top: calc(var(--header) + 18px); gap: 6px; min-width: 0; padding: 8px 12px; border-radius: 14px; }
+  .story-hud small { font-size: 11px; margin: 0; }
+  .story-hud b { font-size: 19px; }
+  .story-hud b em { font-size: 11px; }
+  .app.story-mode .current-legend { display: none; }
+  .story-card { bottom: 8px; }
+  .sv-kicker { margin-bottom: 2px; font-size: 12.5px; }
+  .sv-title { font-size: 23px; margin-bottom: 3px; }
+  .sv-text { font-size: 14px; line-height: 1.35; max-width: 70ch; }
+  .story-end { margin-top: 8px; }
+  .story-end .button { min-height: 38px; font-size: 14.5px; }
+  .mission-profile { top: calc(var(--header) - 4px); width: min(480px, calc(100% - 400px)); padding: 8px 12px 6px; border-radius: 14px; }
+  .mission-profile-plot { height: 38px; }
+  .mission-profile-meta { margin-top: 6px; font-size: 11.5px; }
+  .mission-mark { font-size: 10px; padding: 1px 4px; min-width: 20px; }
+  .mission-hud { top: calc(var(--header) - 4px); min-width: 0; }
+  .mission-drive { bottom: 6px; gap: 4px; width: min(600px, calc(100% - 28px)); }
+  .mission-hint { min-height: 0; font-size: 14px; }
+  .mission-ledger { display: none; }
+  .mission-pedal { padding: 4px 10px; border-radius: 22px; }
+  .mission-step { width: 38px; height: 38px; }
+  .mission-pedal-track input { height: 34px; }
+  .mission-card { top: calc(var(--header) + 2px); transform: translateX(-50%); max-height: calc(100dvh - var(--header) - 8px); padding: 16px 22px 14px; border-radius: 22px; animation: none; }
+  .mission-card h2 { font-size: 24px; margin-bottom: 6px; }
+  .mission-card > p { font-size: 14.5px; margin-bottom: 8px; }
+  .mission-goals { margin: 8px 0; }
+  .mission-goals li { padding: 7px 12px 7px 40px; font-size: 14px; }
+  .mission-goals li::before { top: 9px; }
+  .mission-actions { margin-top: 10px; }
+  .challenge { top: calc(var(--header) + 2px); max-height: calc(100dvh - var(--header) - 8px); gap: 8px; }
+  .challenge h2 { font-size: 26px; }
+  .challenge-card { padding: 12px 16px; border-radius: 20px; }
+  .challenge-card.featured { padding-bottom: 16px; }
+  .challenge-card strong { font-size: 19px; }
+  .challenge-card > span:not(.challenge-card-art) { font-size: 14px; line-height: 1.35; }
+  .challenge-card em { margin-top: 4px; padding: 7px 14px; font-size: 14px; }
+}

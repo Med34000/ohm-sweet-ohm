@@ -2,6 +2,8 @@
 // Découverte progressive, chargeur ouvert et vue Courant accessible en recharge.
 // 2026-12-01 ≈21:45 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2.
 // Mission « Le col de l’Ohm », bilan d’énergie en direct, clavier, son, langues et liens directs.
+// 2026-12-02 ≈07:20 (Europe/Zurich) — Claude (Cowork) — Anthropic, Claude Fable 5.2.
+// Trois destinations (Énergie, Anatomie, Défi), scène plein cadre, éclaté complet légendé, fiches en une étape.
 import { TECHNICAL_PARTS, LESSONS as LESSONS_FR } from './data/technical-lessons.js?v=20260930-6';
 import { createVehicleState, advanceVehicle, getEnergyTransfer, CONFIG } from './simulation/vehicle.js?v=20260930-5';
 import { createDirector, STORY_STEPS } from './story.js?v=20260930-4';
@@ -11,10 +13,14 @@ import { createMissionUI } from './mission-ui.js';
 import { t, lang, fixed, formatNumber, applyDocument, setLanguage } from './i18n/index.js';
 import { localizeModes, localizeParts, localizeLessons, localizeQuestions, storyCopy, pieceLabel } from './i18n/content.js';
 import { createSound } from './audio/sound.js';
+import { createCallouts } from './callouts.js?v=20261201-3';
+import { BODY_GROUPS } from './visuals/exploded-body.js?v=20261201-2';
 
 const $ = id => document.getElementById(id);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches || new URLSearchParams(location.search).get('motion') === 'reduce';
-const state = { mode: 'charge', connected: false, throttle: 0, regen: 0.65, running: !reducedMotion, xray: false, explosion: 0, labels: false, piece: null, part: null, inside: false, screen: 'lab', discovered: new Set(), quizIndex: 0, quizScore: 0, answered: false, lesson: 0, opening: 1, demo: true, current: false, currentAuto: false, story: false, mission: false, missionPhase: null };
+const state = { mode: 'charge', connected: false, throttle: 0, regen: 0.65, running: !reducedMotion, xray: false, explosion: 0, labels: false, piece: null, part: null, inside: false, screen: 'lab', discovered: new Set(), quizIndex: 0, quizScore: 0, answered: false, lesson: 0, opening: 1, demo: true, current: false, currentAuto: false, story: false, mission: false, missionPhase: null,
+  // Accueil : la voiture seule, sous la lumière du studio. Anatomie : dernière position du curseur (la première visite démonte la carrosserie).
+  home: true, anatomyExplosion: .5 };
 let vehicle = createVehicleState(), stage = null, time = 0, angle = 0, previous = null, lastUI = 0, demoAngle = 0;
 let renderedRoute = null;
 let storyMotorFocus = null;
@@ -49,12 +55,11 @@ const QUESTIONS = localizeQuestions([
   { text: 'Au freinage, d’où vient l’énergie récupérée ?', options: ['Du mouvement que la voiture avait déjà', 'D’une nouvelle énergie créée par le moteur', 'Du câble de recharge'], correct: 0, explanation: 'Le moteur devenu générateur récupère une partie de l’énergie du mouvement. La voiture ralentit ; aucune énergie nouvelle n’est créée.' },
 ]);
 function announce(text) { $('announcement').textContent = text; }
-function setStory(initial = false) {
-  const copy = modeCopy[state.mode];
-  $('story-kicker').textContent = copy.kicker;
-  $('story-title').innerHTML = initial ? t('home.title') : state.screen === 'parts' ? t('parts.title') : copy.title;
-  $('story-copy').textContent = initial ? t('home.copy') : state.screen === 'parts' ? t('parts.copy') : copy.copy;
-  $('story-action').innerHTML = `${initial ? t('home.action') : copy.action} <span aria-hidden="true">↗</span>`;
+function setStory() {
+  const copy = modeCopy[state.mode], parts = state.screen === 'parts';
+  $('story-title').innerHTML = state.home ? t('home.title') : parts ? t('parts.title') : copy.title;
+  $('story-copy').textContent = state.home ? t('home.copy') : parts ? t('parts.copy') : copy.copy;
+  $('story-action').textContent = state.home ? t('home.action') : copy.action;
 }
 function renderRoute() {
   const mode = getEnergyTransfer(vehicle, state).route;
@@ -67,69 +72,96 @@ function renderRoute() {
   $('energy-route').setAttribute('aria-label', t('route.aria', { path: modeCopy[mode].route.join(t('route.then')) }));
 }
 function closeViewMenu() { if ($('view-menu')) $('view-menu').open = false; }
+// Disposition compacte (téléphone, tablette tenue debout) : même condition que dans les feuilles de style.
+const compactQuery = matchMedia('(max-width: 760px), (max-width: 1100px) and (orientation: portrait)');
+const isCompact = () => compactQuery.matches;
+// Téléphone tenu couché : très peu de hauteur, la légende de l’éclaté se réduit à ses numéros.
+const shortQuery = matchMedia('(max-height: 520px) and (orientation: landscape) and (min-width: 761px)');
+const isShort = () => shortQuery.matches;
+const PART_ORDER = ['chargePort', 'charger', 'battery', 'bms', 'hv', 'inverter', 'motor', 'reduction', 'wheel'];
+const INSIDE_PARTS = ['battery', 'bms', 'motor', 'reduction', 'inverter', 'charger', 'hv', 'wheel'];
+const themeColor = document.querySelector('meta[name="theme-color"]');
+function syncTheme() {
+  const app = $('app');
+  const dark = state.story || state.mission || app.classList.contains('current-mode') || app.classList.contains('has-study');
+  if (app.dataset.theme !== (dark ? 'dark' : 'light')) { app.dataset.theme = dark ? 'dark' : 'light'; themeColor?.setAttribute('content', dark ? '#0b141c' : '#f1f3f4'); }
+}
 function syncButtons() {
-  $('app').dataset.mode = state.mode; $('app').dataset.screen = state.screen;
+  const screen = state.home ? 'home' : state.screen;
+  $('app').dataset.mode = state.mode; $('app').dataset.screen = screen;
   document.querySelectorAll('[data-mode]').forEach(button => { if (button.tagName !== 'BUTTON') return; const active = button.dataset.mode === state.mode; button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active)); });
-  document.querySelectorAll('[data-screen]').forEach(button => { if (button.tagName !== 'BUTTON') return; const active = button.dataset.screen === state.screen; button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active)); });
+  document.querySelectorAll('[data-screen]').forEach(button => { if (button.tagName !== 'BUTTON') return; const active = button.dataset.screen === screen; button.classList.toggle('active', active); button.setAttribute('aria-pressed', String(active)); });
+  $('console').querySelector('.scenario-tabs').style.setProperty('--index', ['charge', 'drive', 'regen'].indexOf(state.mode));
   ['charge', 'drive', 'regen'].forEach(mode => { $(`${mode}-interaction`).hidden = mode !== state.mode; });
   $('plug-label').textContent = t(state.connected ? 'plug.off' : 'plug.on');
   $('plug-toggle').classList.toggle('connected', state.connected); $('plug-toggle').setAttribute('aria-pressed', String(state.connected));
-  $('xray-toggle').setAttribute('aria-pressed', String(state.xray));
   $('pause-toggle').setAttribute('aria-pressed', String(!state.running));
   $('study-pause').textContent = t(state.running ? 'study.freeze' : 'study.resume'); $('study-pause').setAttribute('aria-pressed', String(!state.running));
-  $('pause-toggle').textContent = state.running ? 'Ⅱ' : '▶'; $('pause-toggle').setAttribute('aria-label', t(state.running ? 'pause.on' : 'pause.off'));
-  $('parts-list').hidden = state.screen !== 'parts'; $('challenge').hidden = state.screen !== 'challenge';
-  $('simulation-note').textContent = t(state.mode === 'charge' && state.connected ? 'note.charging' : 'note.simulation');
-  $('app').classList.toggle('show-labels', state.labels);
+  $('pause-toggle').setAttribute('aria-label', t(state.running ? 'pause.on' : 'pause.off'));
+  $('parts-list').hidden = screen !== 'parts'; $('challenge').hidden = screen !== 'challenge';
+  $('story-action').hidden = screen === 'parts' || screen === 'challenge'; $('story-play').hidden = screen !== 'home';
+  $('discovery-progress').hidden = screen !== 'lab';
+  // Note d’honnêteté, toujours visible : simulation, recharge accélérée ou positions de l’éclaté.
+  $('simulation-note').textContent = t(screen === 'parts' && state.explosion > .02 && !state.part ? 'assembly.illustrative' : state.mode === 'charge' && state.connected ? 'note.charging' : 'note.simulation');
   $('app').classList.toggle('is-exploded', state.explosion > .1);
-  $('app').classList.toggle('is-technical-overview', state.explosion > .55 && !state.part);
-  $('overview-caption').hidden = state.explosion <= .55 || Boolean(state.part);
-  $('piece-count').textContent = t(state.explosion > .55 ? 'assembly.illustrative' : 'assembly.path');
   $('explode').value = Math.round(state.explosion * 100);
   $('explode-value').value = percent(Math.round(state.explosion * 100));
-  $('labels-toggle').setAttribute('aria-pressed', String(state.labels));
-  const currentVisible = state.current && !state.part && state.explosion < .5 && state.screen !== 'challenge';
-  $('current-toggle').setAttribute('aria-pressed', String(state.current));
+  const currentVisible = state.current && !state.part && !state.home && state.explosion < .5 && state.screen !== 'challenge';
   $('app').classList.toggle('current-mode', currentVisible); $('current-legend').hidden = !currentVisible;
-  [['assemble-car', 0], ['explode-car', .45], ['inventory-car', 1]].forEach(([id, value]) => $(id).setAttribute('aria-pressed', String(Math.abs(state.explosion - value) < .02)));
+  [['assemble-car', 0], ['explode-car', .5], ['inventory-car', 1]].forEach(([id, value]) => $(id).setAttribute('aria-pressed', String(Math.abs(state.explosion - value) < .02)));
+  syncTheme(); queueInsets();
 }
-function setExplosion(amount) {
+function setExplosion(amount, { glide = false } = {}) {
   closeViewMenu();
   state.explosion = Math.max(0, Math.min(1, amount)); state.xray = false;
-  // L’éclaté déplace les organes : le trajet lumineux n’y serait plus aligné.
-  if (state.explosion > .5 && state.current) { state.current = false; stage?.setCurrent(false); }
-  if (state.explosion > .55) state.labels = true;
-  closePart(); stage?.setExplosion(state.explosion); syncButtons();
+  if (state.screen === 'parts' && !state.home && !state.story && !state.mission) state.anatomyExplosion = state.explosion;
+  closePart(); stage?.setExplosion(state.explosion, { glide }); syncButtons();
 }
 function closePart(restoreFocus = false) {
+  const wasOpen = Boolean(state.part), closed = state.part;
   state.part = null; state.inside = false; state.piece = null;
-  $('detail-sheet').hidden = true; $('study-panel').hidden = true; $('internal-labels').hidden = true; $('app').classList.remove('has-detail', 'has-study', 'motor-lab');
+  $('detail-sheet').hidden = true; $('study-panel').hidden = true; $('internal-labels').hidden = true; $('app').classList.remove('has-detail', 'has-study', 'motor-lab'); $('app').dataset.study = '';
   stage?.setBackdrop(state.story || state.mission);
   stage?.setView({ component: null, opened: false, xray: state.xray });
+  // Anatomie : la fiche refermée, l’éclaté reprend où le curseur l’avait laissé.
+  if (wasOpen && state.screen === 'parts' && !state.home && !state.story && !state.mission) { state.explosion = state.anatomyExplosion; stage?.setExplosion(state.explosion); }
   syncButtons();
-  if (restoreFocus) $('story-action').focus({ preventScroll: true });
+  if (restoreFocus) {
+    // Le focus revient là où la pièce a été choisie : sa pastille (téléphone), son repère sur l’éclaté, sinon le curseur.
+    const chip = document.querySelector(`#parts-list button[data-part="${closed}"]`), mark = document.querySelector(`.callout-part[data-id="${closed}"]`);
+    (chip?.offsetParent ? chip : mark && state.explosion > .2 ? mark : $('explode')).focus({ preventScroll: true });
+  }
 }
 function selectPart(rawKey, detail = null) {
   closeViewMenu();
   const key = aliases[rawKey] || rawKey; if (!PARTS[key]) return;
-  if (state.screen === 'challenge') { state.screen = 'parts'; syncButtons(); }
-  state.part = key; state.inside = key === 'bms'; state.piece = detail?.id || null;
-  state.explosion = 0; stage?.setExplosion(0); syncButtons(); state.lesson = 0; state.opening = 1;
+  // Une fiche s’ouvre toujours dans l’Anatomie, d’où que l’on vienne.
+  if (state.home || state.screen !== 'parts') {
+    state.home = false; state.screen = 'parts';
+    setCurrent(false); stage?.setAnatomy(true);
+    state.explosion = state.anatomyExplosion; stage?.setExplosion(state.explosion); setStory();
+  }
+  // Une seule étape : la pièce s’isole et s’ouvre aussitôt (la prise, elle, se regarde sur la voiture).
+  state.part = key; state.inside = INSIDE_PARTS.includes(key); state.piece = detail?.id || null;
+  state.lesson = 0; state.opening = 1;
   $('study-panel').hidden = true; $('study-open').value = 100; $('study-open-value').value = percent(100);
-  const part = PARTS[key];
+  const part = PARTS[key], place = PART_ORDER.indexOf(key);
   $('detail-title').textContent = detail?.label ? pieceLabel(detail.label) : part.name; $('detail-simple').textContent = part.simple;
-  $('detail-kicker').textContent = t('detail.kicker');
+  $('detail-kicker').textContent = place < 0 ? '' : t('detail.place', { index: place + 1, total: PART_ORDER.length });
   $('technical-copy').innerHTML = part.technical; $('technical-copy').hidden = true;
-  $('technical-toggle').setAttribute('aria-expanded', 'false'); $('technical-toggle').textContent = t('detail.more');
-  $('inside-toggle').hidden = !['battery', 'bms', 'motor', 'reduction', 'inverter', 'charger', 'hv', 'wheel'].includes(key);
-  $('inside-toggle').textContent = state.inside ? t('inside.back') : insideButton(key);
+  $('technical-toggle').setAttribute('aria-expanded', 'false');
+  $('inside-toggle').hidden = true;
+  $('component-diagram').replaceChildren(...part.diagram.flatMap((text, i) => { const span = document.createElement('span'); span.textContent = text; if (!i) return [span]; const arrow = document.createElement('i'); arrow.setAttribute('aria-hidden', 'true'); return [arrow, span]; }));
+  $('detail-sheet').hidden = false; $('detail-sheet').querySelector('.sheet-body').scrollTop = 0; $('app').classList.add('has-detail');
   renderStudy();
-  $('inside-toggle').setAttribute('aria-pressed', String(state.inside));
-  $('component-diagram').replaceChildren(...part.diagram.flatMap((text, i) => { const span = document.createElement('span'); span.textContent = text; if (!i) return [span]; const arrow = document.createElement('i'); arrow.textContent = '→'; return [arrow, span]; }));
-  $('detail-sheet').hidden = false; $('detail-sheet').scrollTop = 0; $('app').classList.add('has-detail');
   stage?.setView({ component: key, opened: state.inside, xray: true, piece: state.piece });
   document.querySelectorAll('#parts-list button').forEach(button => button.classList.toggle('active', button.dataset.part === key));
+  syncButtons();
   $('detail-close').focus({ preventScroll: true }); announce(`${part.name}. ${part.simple}`);
+}
+function stepPart(direction) {
+  const place = PART_ORDER.indexOf(state.part);
+  selectPart(PART_ORDER[((place < 0 ? 0 : place + direction) + PART_ORDER.length) % PART_ORDER.length]);
 }
 function setMode(mode) {
   if (!modeCopy[mode]) return;
@@ -140,7 +172,7 @@ function setMode(mode) {
   if (mode === 'charge') vehicle = { ...vehicle, speed: 0, powerKW: 0, rotating: false, charging: false, recovering: false };
   if (state.screen === 'challenge') state.screen = 'lab';
   state.xray = false;
-  state.explosion = !state.part && state.explosion > .55 ? state.explosion : mode === 'charge' ? 0 : .45; stage?.setExplosion(state.explosion);
+  state.explosion = mode === 'charge' ? 0 : .45; stage?.setExplosion(state.explosion);
   if (!keepStudy) closePart();
   else stage?.setView({ component: state.part, opened: true, xray: true, frame: false });
   setStory(); renderRoute(); syncButtons();
@@ -148,9 +180,32 @@ function setMode(mode) {
 }
 function setScreen(screen) {
   closeViewMenu();
-  state.screen = screen; closePart(); setStory(); syncButtons();
-  if (screen === 'parts') { state.labels = true; setExplosion(.45); }
-  if (screen === 'challenge') showChallengeMenu();
+  state.home = false; state.screen = screen; state.xray = false; closePart();
+  if (screen === 'lab') {
+    // Énergie : studio de nuit, carrosserie en hologramme, trajet lumineux.
+    stage?.setAnatomy(false);
+    state.explosion = state.mode === 'charge' ? 0 : .45; stage?.setExplosion(state.explosion);
+    setCurrent(true);
+  } else if (screen === 'parts') {
+    // Anatomie : studio de jour, la voiture se démonte pour de bon.
+    setCurrent(false); stage?.setAnatomy(true);
+    state.explosion = state.anatomyExplosion; stage?.setExplosion(state.explosion, { glide: true });
+  } else {
+    setCurrent(false); stage?.setAnatomy(false);
+    state.explosion = 0; stage?.setExplosion(0); showChallengeMenu();
+  }
+  setStory(); syncButtons();
+}
+/** Accueil : la voiture entière, à l’arrêt, sous la lumière du studio. */
+function goHome({ announceIt = false } = {}) {
+  closeViewMenu();
+  state.home = true; state.screen = 'lab'; state.labels = false; state.xray = false;
+  state.throttle = 0; $('pedal').value = 0; $('pedal-value').value = percent(0);
+  setMode('charge'); state.connected = false;
+  setCurrent(false); stage?.setAnatomy(false);
+  state.explosion = 0; stage?.setExplosion(0);
+  setStory(); syncButtons();
+  if (announceIt) announce(t('home.copy'));
 }
 function showChallengeMenu() {
   $('challenge-menu').hidden = false; $('challenge-quiz').hidden = true;
@@ -161,15 +216,9 @@ function startQuiz() {
   state.quizIndex = 0; state.quizScore = 0; state.answered = false; renderQuestion();
   $('challenge-back').focus({ preventScroll: true });
 }
-function setCurrent(on, automatic = false) {
-  state.current = on; state.currentAuto = true;
-  if (on) {
-    if (state.screen === 'challenge') { state.screen = 'lab'; setStory(); }
-    if (state.part) closePart();
-    if (state.explosion > .5) setExplosion(state.mode === 'charge' ? 0 : .45);
-  }
-  stage?.setCurrent(on); syncButtons();
-  announce(on ? `${automatic ? t('current.on.auto') : ''}${t('current.on')}` : t('current.off'));
+function setCurrent(on) {
+  state.current = Boolean(on);
+  stage?.setCurrent(state.current); syncButtons();
 }
 const CURRENT_STATUS = {
   charge: flow => !state.connected ? [t('status.unplugged'), t('status.unplugged.copy')] : vehicle.soc >= 1 ? [t('status.full'), t('status.full.copy')] : !flow.charging ? [t('status.ready.charge'), t('status.ready.charge.copy')] : [t('status.in', { power: formatKW(flow.powerKW) }), t('status.in.copy')],
@@ -206,9 +255,20 @@ function applyStoryStep(step, index, info = {}) {
   $('app').classList.toggle('story-final', Boolean(step.final));
   $('app').classList.toggle('story-nohud', step.hud === false);
   $('story-end').hidden = !step.final; $('story-skip').hidden = Boolean(step.final);
+  frameStory(Boolean(step.focus));
   if (step.final) $('story-explore').focus({ preventScroll: true });
   announce(`${words.title} ${words.text}`);
   syncButtons();
+}
+/** Histoire : la voiture se cadre entre la barre des chapitres et la légende du bas. */
+function frameStory(focus) {
+  requestAnimationFrame(() => {
+    if (!state.story || !stage) return;
+    const progress = layoutBox($('story-progress')), card = layoutBox($('story-card')), hud = isCompact() ? layoutBox($('story-hud')) : null;
+    const top = Math.max(progress?.bottom ?? 90, hud?.bottom ?? 0) + 14, bottom = innerHeight - (card?.top ?? innerHeight - 180) + 10;
+    const room = Math.max(innerHeight - top - bottom, 120);
+    stage.setInsets({ left: 20, right: 20, top: top + Math.min(18, room * .1), bottom: bottom + (focus ? Math.min(18, room * .1) : room * .2) });
+  });
 }
 // Mode clip (?story=clip&from=5&to=8) : interface épurée pour enregistrer l’écran, sur un ou plusieurs chapitres.
 const clipParams = new URLSearchParams(location.search);
@@ -221,10 +281,11 @@ const director = createDirector({ apply: (step, index, info) => {
 function startStory() {
   if (!stage) return;
   closeViewMenu();
-  $('story-pause').textContent = 'Ⅱ'; $('story-overlay').classList.remove('paused'); $('story-card').classList.remove('clip-out');
+  $('story-overlay').classList.remove('paused'); $('story-card').classList.remove('clip-out');
   $('story-pause').setAttribute('aria-label', t('story.pause')); $('story-pause').setAttribute('aria-pressed', 'false');
   try { sessionStorage.setItem('elan-story-seen', '1'); } catch { /* stockage indisponible : sans conséquence */ }
-  closePart(); state.story = true; state.running = true; state.screen = 'lab'; state.labels = false; state.xray = false;
+  closePart(); state.story = true; state.running = true; state.home = false; state.screen = 'lab'; state.labels = false; state.xray = false;
+  stage.setAnatomy(false);
   vehicle = createVehicleState(); state.mode = 'drive'; // force la remise à zéro par setMode('charge') à l’étape 1
   $('app').classList.add('story-mode'); $('story-overlay').hidden = false;
   stage.setFraming(1); stage.setBackdrop(true);
@@ -234,12 +295,9 @@ function startStory() {
 }
 function endStory() {
   director.stop(); state.story = false; stage?.setFraming(1); stage?.setBackdrop(false);
-  $('app').classList.remove('story-mode', 'story-focus', 'story-final', 'story-nohud', 'clip'); $('story-overlay').hidden = true; $('story-overlay').classList.remove('paused'); $('story-pause').textContent = 'Ⅱ';
-  state.throttle = 0; $('pedal').value = 0; $('pedal-value').value = percent(0);
-  vehicle = createVehicleState(); state.connected = false;
-  setCurrent(false); state.currentAuto = false;
-  setExplosion(0); state.labels = false;
-  setScreen('lab'); setMode('charge'); setStory(true); stage?.reset(); syncButtons();
+  $('app').classList.remove('story-mode', 'story-focus', 'story-final', 'story-nohud', 'clip'); $('story-overlay').hidden = true; $('story-overlay').classList.remove('paused');
+  vehicle = createVehicleState();
+  goHome(); stage?.reset();
   $('story-action').focus({ preventScroll: true });
 }
 // ---- Mission « Le col de l’Ohm » : présentation, conduite, résultat (calculs dans js/mission.js) ----
@@ -249,11 +307,12 @@ function openMission() {
   if (!stage) { announce(t('loader.error.announce')); return; }
   if (state.story) endStory();
   closeViewMenu(); closePart();
-  state.mission = true; state.missionPhase = 'brief'; state.running = true; state.screen = 'lab'; state.labels = false; state.xray = false;
+  state.mission = true; state.missionPhase = 'brief'; state.running = true; state.home = false; state.screen = 'lab'; state.labels = false; state.xray = false;
+  stage.setAnatomy(false);
   state.connected = false; state.throttle = 0; missionOutcome = null; summitAnnounced = false;
   $('app').classList.add('mission-mode'); $('mission-overlay').hidden = false;
-  $('mission-pause').textContent = 'Ⅱ'; $('mission-pause').setAttribute('aria-pressed', 'false'); $('mission-pause').setAttribute('aria-label', t('mission.pause.aria'));
-  setMode('drive'); setExplosion(0); setCurrent(true, true);
+  $('mission-pause').setAttribute('aria-pressed', 'false'); $('mission-pause').setAttribute('aria-label', t('mission.pause.aria'));
+  setMode('drive'); setExplosion(0); setCurrent(true);
   vehicle = createTripState(route);
   missionUI.reset(); missionUI.show('brief'); missionUI.update(vehicle, { running: true, pedal: 0 });
   stage.setBackdrop(true); stage.setCamera('road'); stage.setRoad({ mission: true, grade: 0, insets: missionUI.insets() });
@@ -266,7 +325,7 @@ function beginMission() {
   state.missionPhase = 'drive'; state.running = true; state.throttle = 0; missionOutcome = null; summitAnnounced = false;
   vehicle = createTripState(route);
   missionUI.reset(); missionUI.show('drive'); missionUI.update(vehicle, { running: true, pedal: 0 });
-  $('mission-pause').textContent = 'Ⅱ'; $('mission-pause').setAttribute('aria-pressed', 'false');
+  $('mission-pause').setAttribute('aria-pressed', 'false');
   stage?.setCamera('road'); frameMission(); syncButtons();
   sound.cue('contactor');
   $('mission-pedal').focus({ preventScroll: true });
@@ -286,11 +345,8 @@ function endMission(focus = true) {
   state.mission = false; state.missionPhase = null; state.running = !reducedMotion;
   $('app').classList.remove('mission-mode'); delete $('app').dataset.mission; $('mission-overlay').hidden = true;
   stage?.setRoad({ mission: false, grade: 0, insets: null }); stage?.setBackdrop(false);
-  state.throttle = 0; $('pedal').value = 0; $('pedal-value').value = percent(0);
-  vehicle = createVehicleState(); state.connected = false;
-  setCurrent(false); state.currentAuto = false;
-  setExplosion(0); state.labels = false;
-  setScreen('lab'); setMode('charge'); setStory(true); stage?.reset(); syncButtons();
+  vehicle = createVehicleState();
+  goHome(); stage?.reset();
   if (focus) $('story-action').focus({ preventScroll: true });
 }
 function setMissionPedal(pedal) {
@@ -299,7 +355,7 @@ function setMissionPedal(pedal) {
 function toggleMissionPause() {
   if (state.missionPhase !== 'drive') return;
   state.running = !state.running;
-  $('mission-pause').textContent = state.running ? 'Ⅱ' : '▶'; $('mission-pause').setAttribute('aria-pressed', String(!state.running));
+  $('mission-pause').setAttribute('aria-pressed', String(!state.running));
   $('mission-pause').setAttribute('aria-label', t(state.running ? 'mission.pause.aria' : 'mission.resume.aria'));
   syncButtons();
 }
@@ -317,7 +373,6 @@ async function shareMission() {
   try { await navigator.clipboard.writeText(`${payload.text} ${payload.url}`); say('mission.share.copied'); }
   catch { say('mission.share.failed'); }
 }
-$('mission-entry').addEventListener('click', openMission);
 $('story-mission').addEventListener('click', () => { endStory(); openMission(); });
 $('challenge-col').addEventListener('click', openMission);
 $('challenge-quiz-open').addEventListener('click', startQuiz);
@@ -338,7 +393,7 @@ $('story-progress').addEventListener('click', event => {
   director.jump([...$('story-progress').children].indexOf(button));
 });
 $('story-pause').addEventListener('click', () => {
-  state.running = !state.running; $('story-pause').textContent = state.running ? 'Ⅱ' : '▶';
+  state.running = !state.running;
   $('story-pause').setAttribute('aria-pressed', String(!state.running)); $('story-pause').setAttribute('aria-label', t(state.running ? 'story.pause' : 'story.resume'));
   $('story-overlay').classList.toggle('paused', !state.running); syncButtons();
 });
@@ -392,26 +447,34 @@ function renderQuestion() {
     $('challenge-next').hidden = false; $('challenge-next').textContent = t(state.quizIndex === 2 ? 'quiz.result' : 'quiz.next'); $('challenge-next').focus();
   }); $('challenge-answers').append(button); });
 }
-Object.entries(PARTS).sort(([a], [b]) => { const order = ['battery', 'motor', 'bms', 'hv', 'inverter', 'charger', 'chargePort', 'reduction']; return (order.includes(a) ? order.indexOf(a) : 20) - (order.includes(b) ? order.indexOf(b) : 20); }).forEach(([key, part]) => { const button = document.createElement('button'); button.dataset.part = key; button.textContent = part.label; button.setAttribute('aria-label', part.label); button.addEventListener('click', () => selectPart(key)); $('parts-list').append(button); });
+PART_ORDER.forEach((key, index) => {
+  const part = PARTS[key], button = document.createElement('button'), number = document.createElement('b'), name = document.createElement('bdi');
+  button.dataset.part = key; number.textContent = index + 1; name.textContent = part.label; button.append(number, name);
+  button.addEventListener('click', () => selectPart(key));
+  button.addEventListener('pointerenter', () => callouts.setHot(key)); button.addEventListener('pointerleave', () => callouts.setHot(null));
+  button.addEventListener('focus', () => callouts.setHot(key)); button.addEventListener('blur', () => callouts.setHot(null));
+  $('parts-list').append(button);
+});
+const callouts = createCallouts({ layer: $('callouts'), path: $('callout-path'), onSelect: selectPart, onHover: group => stage?.highlightLayer(group) });
+callouts.setItems([
+  ...PART_ORDER.map((id, index) => ({ id, kind: 'part', number: index + 1, label: PARTS[id].label })),
+  ...BODY_GROUPS.map(id => ({ id, kind: 'layer', label: t(`callout.${id}`) })),
+  ...['cells', 'cooling', 'stator', 'rotor'].map(id => ({ id, kind: 'detail', label: t(`callout.${id}`) })),
+]);
 document.querySelectorAll('.scenario').forEach(button => button.addEventListener('click', () => {
-  setMode(button.dataset.mode);
-  // Choisir la recharge révèle le trajet ; Brancher reste le geste qui lance le transfert.
-  if (button.dataset.mode === 'charge') setCurrent(true, true);
+  if (state.home || state.screen !== 'lab') setScreen('lab');
+  setMode(button.dataset.mode); setCurrent(true);
 }));
-document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => setScreen(button.dataset.screen)));
-document.querySelectorAll('.hotspot').forEach(button => button.addEventListener('click', () => selectPart(button.dataset.part)));
-$('home').addEventListener('click', event => { event.preventDefault(); if (state.mission) { endMission(); return; } if (state.story) { endStory(); return; } setScreen('lab'); setMode('charge'); setStory(true); });
+document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => { if (state.home || state.screen !== button.dataset.screen || state.part) setScreen(button.dataset.screen); }));
+$('home').addEventListener('click', event => { event.preventDefault(); if (state.mission) { endMission(); return; } if (state.story) { endStory(); return; } goHome({ announceIt: true }); });
 $('story-action').addEventListener('click', () => {
-  if (state.explosion < .05 && !state.connected) {
-    setExplosion(.45); setCurrent(true); setStory();
-    announce(t('home.revealed'));
-  } else selectPart(modeCopy[state.mode].part);
+  if (state.home) { setScreen('lab'); announce(t('home.revealed')); }
+  else selectPart(modeCopy[state.mode].part);
 });
 $('plug-toggle').addEventListener('click', () => {
   state.connected = !state.connected; state.xray = state.connected;
   state.explosion = state.explosion > .55 ? state.explosion : 0;
   stage?.setExplosion(state.explosion); stage?.setView({ xray: state.xray, frame: false });
-  if (state.connected) setCurrent(true, true);
   sound.cue('contactor');
   setStory(); syncButtons();
   announce(t(state.connected ? state.running ? 'plug.announce.on' : 'plug.announce.paused' : 'plug.announce.off'));
@@ -420,9 +483,10 @@ $('pedal').addEventListener('input', event => { state.throttle = Number(event.ta
 $('regen').addEventListener('input', event => { state.regen = Number(event.target.value) / 100; $('regen-value').value = percent(event.target.value); });
 $('drive-again').addEventListener('click', () => { setMode('drive'); $('pedal').focus(); });
 $('pause-toggle').addEventListener('click', () => { state.running = !state.running; syncButtons(); announce(t(state.running ? 'pause.announce.off' : 'pause.announce.on')); });
-$('xray-toggle').addEventListener('click', () => { state.xray = !state.xray; if (state.part) closePart(); else stage?.setView({ component: null, opened: false, xray: state.xray, frame: false }); syncButtons(); });
 $('reset-view').addEventListener('click', () => { closePart(); stage?.reset(); });
 $('detail-close').addEventListener('click', () => closePart(true));
+$('detail-previous').addEventListener('click', () => { stepPart(-1); $('detail-previous').focus({ preventScroll: true }); });
+$('detail-next').addEventListener('click', () => { stepPart(1); $('detail-next').focus({ preventScroll: true }); });
 document.querySelectorAll('[data-paint]').forEach(button => button.addEventListener('click', () => {
   stage?.setPaint(Number.parseInt(button.dataset.paint, 16));
   document.querySelectorAll('[data-paint]').forEach(swatch => swatch.setAttribute('aria-pressed', String(swatch === button)));
@@ -437,6 +501,7 @@ function renderStudy() {
   $('app').classList.toggle('has-study', Boolean(state.inside && lessons)); $('app').dataset.study = state.inside && lessons ? state.part : '';
   $('app').classList.toggle('motor-lab', state.inside && state.part === 'motor');
   stage?.setBackdrop(state.story || state.mission || Boolean(state.inside && lessons));
+  syncTheme(); queueInsets();
   if (state.part === 'motor') $('detail-title').textContent = state.inside ? t('study.motor') : PARTS.motor.name;
   const expanded = !$('technical-copy').hidden;
   $('technical-toggle').textContent = t(state.inside ? expanded ? 'detail.details.less' : 'detail.details.more' : expanded ? 'detail.less' : 'detail.more');
@@ -452,7 +517,8 @@ function renderStudy() {
     $('app').dataset.motorFocus = lesson.id;
   }
   $('study-steps').replaceChildren(...lessons.map((item, i) => {
-    const button = document.createElement('button'); button.textContent = `${i + 1}. ${item.title}`; button.setAttribute('aria-pressed', String(i === state.lesson));
+    const button = document.createElement('button'), number = document.createElement('b'), title = document.createElement('bdi');
+    number.textContent = i + 1; title.textContent = item.title; button.append(number, title); button.setAttribute('aria-pressed', String(i === state.lesson));
     button.addEventListener('click', () => { state.lesson = i; renderStudy(); $('study-steps').children[i].focus({ preventScroll: true }); announce(item.text); }); return button;
   }));
   $('study-copy').textContent = lesson.text;
@@ -475,26 +541,26 @@ $('inside-toggle').addEventListener('click', () => {
 $('study-open').addEventListener('input', event => { state.opening = Number(event.target.value) / 100; $('study-open-value').value = percent(event.target.value); stage?.setStudy({ progress: state.opening }); });
 $('motor-demo').addEventListener('click', () => { if (!state.running) { state.running = true; state.demo = true; syncButtons(); } else state.demo = !state.demo; renderStudy(); });
 $('study-pause').addEventListener('click', () => { state.running = !state.running; syncButtons(); announce(t(state.running ? 'study.announce.resume' : 'study.announce.pause')); });
-$('technical-entry').addEventListener('click', () => { setScreen('parts'); selectPart('battery'); });
-$('motor-secret')?.addEventListener('click', () => {
-  setScreen('parts'); selectPart('motor');
-  state.inside = true; state.lesson = 1; state.demo = true;
-  $('inside-toggle').setAttribute('aria-pressed', 'true'); $('inside-toggle').textContent = t('inside.back');
-  renderStudy(); stage?.setView({ component: 'motor', opened: true, xray: true });
-  announce(t('home.motor.announce'));
+// Le curseur de l’éclaté a trois crans (voiture, carrosserie, chaîne électrique) : on les sent au passage.
+// Le cran du milieu n’aimante que le glisser au doigt ou à la souris : au clavier, chaque pas compte.
+let lastDetent = 0, dragging = false;
+$('explode').addEventListener('pointerdown', () => { dragging = true; });
+addEventListener('pointerup', () => { dragging = false; }); addEventListener('pointercancel', () => { dragging = false; });
+$('explode').addEventListener('input', event => {
+  let value = Number(event.target.value) / 100;
+  if (dragging && Math.abs(value - .5) < .025) value = .5;
+  const detent = value <= 0 ? 0 : value === .5 ? .5 : value >= 1 ? 1 : null;
+  if (detent !== null && detent !== lastDetent) { sound.cue('tick'); navigator.vibrate?.(8); }
+  lastDetent = detent;
+  setExplosion(value);
 });
-$('explode').addEventListener('input', event => setExplosion(Number(event.target.value) / 100));
-$('assemble-car').addEventListener('click', () => setExplosion(0));
-$('explode-car').addEventListener('click', () => setExplosion(.45));
-$('inventory-car').addEventListener('click', () => setExplosion(1));
-$('labels-toggle').addEventListener('click', () => { state.labels = !state.labels; syncButtons(); });
-$('current-toggle').addEventListener('click', () => setCurrent(!state.current));
+[['assemble-car', 0], ['explode-car', .5], ['inventory-car', 1]].forEach(([id, value]) => $(id).addEventListener('click', () => { lastDetent = value; sound.cue('tick'); setExplosion(value, { glide: true }); }));
 document.querySelectorAll('[data-camera]').forEach(button => button.addEventListener('click', () => {
   stage?.setCamera(button.dataset.camera);
   document.querySelectorAll('[data-camera]').forEach(item => item.setAttribute('aria-pressed', String(item === button)));
 }));
 $('technical-toggle').addEventListener('click', () => { const expanded = $('technical-copy').hidden; $('technical-copy').hidden = !expanded; $('technical-toggle').setAttribute('aria-expanded', String(expanded)); renderStudy(); });
-$('challenge-next').addEventListener('click', () => { if (state.quizIndex >= QUESTIONS.length) { setScreen('lab'); return; } state.quizIndex++; renderQuestion(); });
+$('challenge-next').addEventListener('click', () => { if (state.quizIndex >= QUESTIONS.length) { showChallengeMenu(); $('challenge-quiz-open').focus({ preventScroll: true }); return; } state.quizIndex++; renderQuestion(); });
 // ---- Son, langue, raccourcis ----
 function syncSound() {
   const on = sound.enabled;
@@ -536,7 +602,6 @@ document.addEventListener('keydown', event => {
   if (key === 'm') { toggleSound(); return; }
   if (state.story) { if (event.key === ' ' && !onControl) { event.preventDefault(); $('story-pause').click(); } return; }
   if (['1', '2', '3'].includes(key)) { document.querySelector(`button.scenario[data-mode="${['charge', 'drive', 'regen'][Number(key) - 1]}"]`).click(); return; }
-  if (key === 'c') { setCurrent(!state.current); return; }
   if (key === 'h') { startStory(); return; }
   if (key === 'g') { openMission(); return; }
   if (event.key === ' ' && !onControl) { event.preventDefault(); $('pause-toggle').click(); return; }
@@ -551,15 +616,10 @@ document.addEventListener('keydown', event => {
 $('about-close').addEventListener('click', () => $('about-dialog').close());
 $('about-dialog').addEventListener('click', event => { if (event.target !== $('about-dialog')) return; const box = event.target.getBoundingClientRect(); if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) event.target.close(); });
 document.addEventListener('click', event => { if ($('view-menu')?.open && !$('view-menu').contains(event.target)) closeViewMenu(); });
-document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('about-dialog').open && !$('keys-dialog').open) { if ($('view-menu')?.open) { closeViewMenu(); $('view-menu').querySelector('summary').focus(); } else if (state.mission) endMission(); else if (state.story) endStory(); else if (state.part) closePart(true); else if (state.screen === 'challenge') setScreen('lab'); } });
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('about-dialog').open && !$('keys-dialog').open) { if ($('view-menu')?.open) { closeViewMenu(); $('view-menu').querySelector('summary').focus(); } else if (state.mission) endMission(); else if (state.story) endStory(); else if (state.part) closePart(true); else if (state.screen === 'challenge' && !state.home) goHome({ announceIt: true }); } });
 function refreshLive() {
   const flow = getEnergyTransfer(vehicle, state);
-  const mobileStudy = innerWidth < 760 && state.inside && Boolean(LESSONS[state.part]);
-  if (mobileStudy && $('technical-copy').hidden) {
-    const top = Math.min($('detail-sheet').getBoundingClientRect().bottom + 14, innerHeight - (state.part === 'hv' ? state.mode === 'regen' ? 202 : 185 : 30) - 145);
-    const value = `${Math.round(top)}px`;
-    if ($('scene').style.top !== value) $('scene').style.top = value;
-  } else if ($('scene').style.top) $('scene').style.removeProperty('top');
+  document.querySelectorAll('input[type="range"]').forEach(paintRange);
   if (state.story) updateStoryHud();
   if (state.mission) missionUI.update(vehicle, { running: state.running, pedal: state.throttle });
   renderLedger();
@@ -571,6 +631,8 @@ function refreshLive() {
   $('status-copy').textContent = status; $('scene-status').classList.toggle('active', state.running && (flow.charging || moving));
   $('charge-hint').textContent = t(state.connected ? vehicle.soc >= 1 ? 'charge.hint.full' : 'charge.hint.on' : 'charge.hint.off');
   $('regen-hint').textContent = t(moving ? flow.recovering ? 'regen.hint.on' : vehicle.soc >= 1 ? 'regen.hint.full' : 'regen.hint.more' : 'regen.hint.still');
+  // « Rouler » ne s’affiche qu’à l’arrêt : il faut de l’élan pour avoir quelque chose à récupérer.
+  if ($('drive-again').hidden !== moving) $('drive-again').hidden = moving;
   // Regarder l’histoire ne valide pas les gestes à la place du visiteur.
   if (!state.story && state.running) {
     if (flow.charging) markDiscovered('charge');
@@ -578,9 +640,7 @@ function refreshLive() {
     if (flow.recovering) markDiscovered('regen');
   }
   renderRoute();
-  // Première action effective : le courant devient visible automatiquement (une seule fois).
   const flowing = flow.active;
-  if (flowing && !state.currentAuto && stage && state.screen === 'lab' && !state.part && state.explosion < .5) setCurrent(true, true);
   if (!$('current-legend').hidden) {
     const [value, route] = CURRENT_STATUS[state.mode](flow);
     $('current-value').textContent = value; $('current-route').textContent = route;
@@ -590,13 +650,12 @@ function refreshLive() {
   }
   $('internal-labels').hidden = !(stage && LESSONS[state.part] && state.inside);
   if (!$('internal-labels').hidden) {
-    const bounds = $('scene').getBoundingClientRect();
-    const minY = innerWidth < 760 ? Math.max(bounds.top + 10, $('detail-sheet').getBoundingClientRect().bottom + 8) : bounds.top + 10;
+    const bounds = freeRegion(), minY = bounds.top + 10;
     const placed = [];
     document.querySelectorAll('.internal-label').forEach(label => {
       const pos = stage.projectPart(label.dataset.anchor);
-      let x = Math.max(Math.max(12, bounds.left + 12), Math.min(innerWidth - label.offsetWidth - 12, pos.x - label.offsetWidth / 2));
-      const y = innerWidth < 760 ? minY : Math.max(minY, Math.min(bounds.bottom - label.offsetHeight - 26, pos.y - label.offsetHeight - 34));
+      let x = Math.max(bounds.left + 12, Math.min(bounds.right - label.offsetWidth - 12, pos.x - label.offsetWidth / 2));
+      const y = Math.max(minY, Math.min(bounds.bottom - label.offsetHeight - 26, pos.y - label.offsetHeight - 34));
       for (const rect of placed) {
         if (x < rect.right + 10 && x + label.offsetWidth + 10 > rect.x && y < rect.bottom + 8 && y + label.offsetHeight + 8 > rect.y) {
           x = rect.x - label.offsetWidth - 10 >= 12 ? rect.x - label.offsetWidth - 10 : rect.right + 10;
@@ -608,25 +667,58 @@ function refreshLive() {
       label.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
     });
   }
-  if (stage && state.labels && !state.part && state.screen !== 'challenge') {
-    const sceneBox = $('scene').getBoundingClientRect(); const occupied = [];
-    document.querySelectorAll('.hotspot').forEach(button => {
-      const pos = stage.projectPart(button.dataset.part); const mobile = innerWidth < 760;
-      const x = Math.max(mobile ? 14 : sceneBox.left + 35, Math.min(innerWidth - button.offsetWidth - 24, pos.x - button.offsetWidth / 2));
-      let y = pos.y - button.offsetHeight - (button.dataset.part === 'motor' ? 48 : 14);
-      if (button.dataset.part === 'chargePort') y += 65;
-      y = Math.max(sceneBox.top + 12, Math.min(sceneBox.bottom - button.offsetHeight - 52, y));
-      const overlaps = occupied.some(r => x < r.x + r.w + 10 && x + button.offsetWidth + 10 > r.x && y < r.y + r.h + 8 && y + button.offsetHeight + 8 > r.y);
-      const visible = pos.visible && !(button.dataset.part === 'chargePort' && (mobile || state.explosion > .55)) && !overlaps;
-      // Un repère qui apparaît se place directement, sans glisser depuis le coin de l’écran.
-      const appearing = visible && button.style.visibility !== 'visible';
-      if (appearing) button.style.transition = 'none';
-      button.style.visibility = visible ? 'visible' : 'hidden'; button.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
-      if (appearing) { void button.offsetWidth; button.style.transition = ''; }
-      if (visible) occupied.push({ x, y, w: button.offsetWidth, h: button.offsetHeight });
-    });
-  } else document.querySelectorAll('.hotspot').forEach(button => { button.style.visibility = 'hidden'; });
 }
+// ---- Scène plein cadre : l’interface indique la zone libre, la voiture s’y cadre ----
+function paintRange(input) {
+  const min = Number(input.min) || 0, max = Number(input.max) || 100, fill = `${((Number(input.value) - min) / Math.max(max - min, 1) * 100).toFixed(1)}%`;
+  if (input.style.getPropertyValue('--fill') !== fill) input.style.setProperty('--fill', fill);
+}
+document.addEventListener('input', event => { if (event.target?.type === 'range') paintRange(event.target); });
+/** Boîte d’un élément dans la page, d’après sa mise en page et non ses transitions en cours. */
+function layoutBox(element) {
+  if (!element || element.hidden) return null;
+  // Élément fixe (barre d’onglets du téléphone) : sa boîte à l’écran fait foi, il ne subit aucune transition.
+  if (getComputedStyle(element).position === 'fixed') { const box = element.getBoundingClientRect(); return box.width ? box : null; }
+  if (!element.offsetParent) return null;
+  let left = 0, top = 0;
+  for (let node = element; node && node !== document.body; node = node.offsetParent) { left += node.offsetLeft; top += node.offsetTop; }
+  return { left, top, right: left + element.offsetWidth, bottom: top + element.offsetHeight };
+}
+let insets = { left: 0, right: 0, top: 0, bottom: 0 }, insetsQueued = false;
+function measureInsets() {
+  const width = innerWidth, height = innerHeight, mobile = isCompact();
+  const header = layoutBox(document.querySelector('.header')), dock = layoutBox($('console')), sheet = layoutBox($('detail-sheet'));
+  const caption = layoutBox(document.querySelector('.story')), challenge = layoutBox($('challenge')), tabs = mobile ? layoutBox(document.querySelector('.nav')) : null;
+  const legend = layoutBox($('current-legend'));
+  const next = { left: 0, right: 0, top: Math.max(header?.bottom ?? 56, legend?.bottom ?? 0) + 8, bottom: 16 };
+  if (mobile) {
+    const hint = $('orbit-hint').classList.contains('is-done') ? null : layoutBox($('orbit-hint')), note = layoutBox(document.querySelector('.footer'));
+    next.left = next.right = 8;
+    if (caption) next.top = Math.max(next.top, caption.bottom + 6);
+    const guide = layoutBox(document.querySelector('.motor-stage-guide'));
+    if (guide) next.top = Math.max(next.top, guide.bottom + 4);
+    if (challenge) next.top = Math.max(next.top, Math.min(challenge.bottom, height * .5));
+    next.bottom = height - Math.min(dock?.top ?? height, sheet?.top ?? height, tabs?.top ?? height, note?.top ?? height, state.home ? hint?.top ?? height : height) + 8;
+  } else {
+    next.left = Math.max(caption?.right ?? 0, sheet?.right ?? 0, challenge?.right ?? 0) + 12;
+    next.right = 24;
+    if (dock) next.bottom = height - dock.top + 12;
+  }
+  return next;
+}
+function syncInsets() {
+  insetsQueued = false;
+  if (!stage || state.story || state.mission) return;
+  insets = measureInsets();
+  // Anatomie : place réservée à la légende (deux colonnes sur grand écran, une colonne de numéros sur téléphone).
+  const legend = state.screen === 'parts' && !state.home && !state.part, wide = !isCompact() && !isShort();
+  stage.setInsets({ left: insets.left + (legend && wide ? 140 : 0), right: insets.right + (legend ? wide ? 190 : 36 : 0), top: insets.top, bottom: insets.bottom });
+}
+function queueInsets() { if (insetsQueued) return; insetsQueued = true; requestAnimationFrame(syncInsets); }
+function freeRegion() { return { left: insets.left, top: insets.top, right: innerWidth - insets.right, bottom: innerHeight - insets.bottom }; }
+addEventListener('resize', queueInsets); compactQuery.addEventListener('change', queueInsets); shortQuery.addEventListener('change', queueInsets);
+$('scene').addEventListener('pointerdown', () => { $('orbit-hint').classList.add('is-done'); queueInsets(); }, { once: true });
+const OFFSCREEN = Object.freeze({ x: 0, y: 0, visible: false });
 function animate(now) {
   requestAnimationFrame(animate);
   if (document.hidden) { previous = null; return; }
@@ -654,11 +746,18 @@ function animate(now) {
   const storyMotor = state.story && STORY_STEPS[director.index]?.focus === 'motor';
   if (running) { time += dt; if (storyMotor || (state.inside && state.part === 'motor' && state.demo)) demoAngle += dt * .85; angle += vehicle.speed / CONFIG.wheelRadius * CONFIG.reduction * dt / 30; }
   const flow = getEnergyTransfer(vehicle, state);
-  stage?.render(dt, { time, running, ...flow, rotorAngle: angle, motion: vehicle.rotating, connected: state.connected, soc: vehicle.soc, demoAngle, demoRunning: state.demo || storyMotor, speed: vehicle.speed, idleAllowed: !state.story && !state.mission && state.screen === 'lab' && !state.labels && !state.part && !document.hidden });
+  stage?.render(dt, { time, running, ...flow, rotorAngle: angle, motion: vehicle.rotating, connected: state.connected, soc: vehicle.soc, demoAngle, demoRunning: state.demo || storyMotor, speed: vehicle.speed, station: !state.home && state.screen === 'lab', idleAllowed: !state.story && !state.mission && (state.home || state.screen === 'lab') && !state.part && !document.hidden });
+  if (stage) callouts.update({
+    // La légende attend que les pièces soient en place : elle ne court pas après un démontage en cours.
+    show: state.screen === 'parts' && !state.home && !state.part && !state.story && !state.mission && state.explosion > .2 && stage.explodedSettled(),
+    level: state.explosion > .78 ? 2 : 1, compact: isCompact() || isShort(), region: freeRegion(),
+    // La prise est portée par la caisse : une fois celle-ci effacée, son repère disparaît avec elle.
+    project: item => item.kind === 'detail' ? stage.projectPart(item.id) : item.id === 'chargePort' && state.explosion > .62 ? OFFSCREEN : stage.projectAnchor(item.id),
+  });
   sound.update({ speed: vehicle.speed, powerKW: flow.powerKW, recovering: flow.recovering, charging: flow.charging, braking: Boolean(vehicle.braking), running });
   if (now - lastUI > 100) { lastUI = now; refreshLive(); }
 }
-setStory(true); syncButtons(); renderRoute(); refreshLive(); requestAnimationFrame(animate);
+setStory(); syncButtons(); renderRoute(); refreshLive(); requestAnimationFrame(animate);
 try {
   // Avancement réel du chargement : three.js compte les fichiers demandés et reçus (modèles, textures).
   const THREE = await import('three');
@@ -667,12 +766,11 @@ try {
     loaded = Math.max(loaded, Math.min(.96, done / Math.max(total, 4)));
     if ($('loader-fill')) { $('loader-fill').style.width = `${Math.round(loaded * 100)}%`; $('loader-detail').textContent = t('loader.progress', { percent: Math.round(loaded * 100) }); }
   };
-  const { createVehicleScene } = await import('./scene.js?v=20261201-1');
+  const { createVehicleScene } = await import('./scene.js?v=20261201-3');
   stage = await createVehicleScene($('scene'), { onSelect: selectPart, reducedMotion });
   await stage.ready;
   if (new URLSearchParams(location.search).has('debug')) window.__elan = { stage, state, getVehicle: () => vehicle, setVehicle: next => { vehicle = next; }, route, sound }; // outil de mesure (?debug)
-  $('piece-count').textContent = t('assembly.path');
-  stage.setExplosion(state.explosion);
+  stage.setExplosion(state.explosion); syncInsets();
   stage.setView({ component: state.part, opened: state.inside, xray: state.xray, piece: state.piece, frame: false });
   if (state.inside) renderStudy();
   $('loader-fill').style.width = '100%'; THREE.DefaultLoadingManager.onProgress = () => {};
@@ -683,8 +781,9 @@ try {
   // Liens directs : ?mission=col ouvre la mission, ?mode=drive un scénario, ?part=motor une pièce.
   const linked = query.get('mission') === 'col' ? 'mission' : modeCopy[query.get('mode')] ? 'mode' : PARTS[aliases[query.get('part')] || query.get('part')] ? 'part' : null;
   if (linked === 'mission') openMission();
-  else if (linked === 'mode') { setMode(query.get('mode')); if (query.get('mode') === 'charge') setCurrent(true, true); }
-  else if (linked === 'part') { setScreen('parts'); selectPart(query.get('part')); }
+  else if (linked === 'mode') { setScreen('lab'); setMode(query.get('mode')); setCurrent(true); }
+  else if (linked === 'part') selectPart(query.get('part'));
+  else if (query.get('view') === 'anatomy') setScreen('parts');
   else if (!reducedMotion && storyParam !== '0' && (storyParam === '1' || storyParam === 'clip' || !seen)) startStory();
 } catch (error) {
   console.error('Chargement de la scène impossible :', error);
